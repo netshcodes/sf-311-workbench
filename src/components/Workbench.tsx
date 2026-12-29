@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Incident, Priority, TriageStatus } from "@/domain/types";
+import { createIncident3DLayer, type Incident3DLayer } from "./ThreeDLayer";
 
 type QueueIncident = Incident & { caseCount: number };
 
@@ -35,6 +36,7 @@ const STATUSES: Array<TriageStatus | "ALL"> = [
 export default function Workbench() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const threeLayerRef = useRef<Incident3DLayer | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<TriageStatus | "ALL">("ALL");
   const [incidents, setIncidents] = useState<QueueIncident[]>([]);
@@ -126,6 +128,10 @@ export default function Workbench() {
         },
       });
 
+      const threeLayer = createIncident3DLayer();
+      map.addLayer(threeLayer);
+      threeLayerRef.current = threeLayer;
+
       map.on("click", "incident-points", (e) => {
         const id = e.features?.[0]?.properties?.id;
         if (id) loadDetail(id);
@@ -185,6 +191,7 @@ export default function Workbench() {
         },
       })),
     });
+    threeLayerRef.current?.setIncidents(incidents);
   }, [incidents]);
 
   async function handleSave() {
