@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Incident, Priority, TriageStatus } from "@/domain/types";
-import { createIncident3DLayer, type Incident3DLayer } from "./ThreeDLayer";
+import {
+  getIconImageId,
+  pickIconKey,
+  registerCivicIcons,
+  type ToneKey,
+} from "./MapIcons";
 
 type QueueIncident = Incident & { caseCount: number };
 
@@ -36,7 +41,6 @@ const STATUSES: Array<TriageStatus | "ALL"> = [
 export default function Workbench() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const threeLayerRef = useRef<Incident3DLayer | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<TriageStatus | "ALL">("ALL");
   const [incidents, setIncidents] = useState<QueueIncident[]>([]);
@@ -89,18 +93,20 @@ export default function Workbench() {
       style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
       center: [-122.4194, 37.7749],
       zoom: 12.2,
-      minZoom: 11.5, // Prevents zooming out past SF
-      maxZoom: 20, // Allows street-level 3D inspection
+      minZoom: 11.5,
+      maxZoom: 19,
       maxBounds: [
         [-122.53, 37.69], // Southwest (Ocean Beach / Daly City border)
         [-122.34, 37.83], // Northeast (Golden Gate / Treasure Island)
       ],
-      pitch: 45,
+      pitch: 0,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
-    map.on("load", () => {
+    map.on("load", async () => {
+      await registerCivicIcons(map);
+
       map.addSource("incidents", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -108,39 +114,23 @@ export default function Workbench() {
 
       map.addLayer({
         id: "incident-points",
-        type: "circle",
+        type: "symbol",
         source: "incidents",
-        paint: {
-          "circle-radius": [
+        layout: {
+          "icon-image": ["get", "iconId"],
+          "icon-size": [
             "interpolate",
             ["linear"],
-            ["get", "caseCount"],
-            1,
-            6,
-            5,
-            14,
+            ["zoom"],
+            11.5,
+            0.72,
+            16,
+            1.05,
           ],
-          "circle-color": [
-            "case",
-            ["get", "syncConflict"],
-            "#d97706",
-            ["get", "isBreached"],
-            "#b91c1c",
-            ["==", ["get", "triageStatus"], "DISPATCHED"],
-            "#0f2b5b",
-            ["==", ["get", "triageStatus"], "RESOLVED"],
-            "#059669",
-            "#334155",
-          ],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#ffffff",
-          "circle-opacity": 0.92,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       });
-
-      const threeLayer = createIncident3DLayer();
-      map.addLayer(threeLayer);
-      threeLayerRef.current = threeLayer;
 
       map.on("click", "incident-points", (e) => {
         const feature = e.features?.[0];
@@ -155,12 +145,12 @@ export default function Workbench() {
           const [lng, lat] = feature.geometry.coordinates;
           map.flyTo({
             center: [lng, lat],
-            zoom: 18.5,
-            pitch: 65,
-            duration: 900,
+            zoom: 16.5,
+            duration: 700,
           });
         }
       });
+
       map.on("mouseenter", "incident-points", () => {
         map.getCanvas().style.cursor = "pointer";
       });
@@ -201,21 +191,33 @@ export default function Workbench() {
     const now = Date.now();
     source.setData({
       type: "FeatureCollection",
-      features: incidents.map((inc) => ({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [inc.lng, inc.lat] },
-        properties: {
-          id: inc.id,
-          caseCount: inc.caseCount,
-          triageStatus: inc.triageStatus,
-          syncConflict: inc.syncConflict,
-          isBreached:
-            new Date(inc.slaDueAt).getTime() < now &&
-            inc.triageStatus !== "RESOLVED",
-        },
-      })),
+      features: incidents.map((inc) => {
+        const isBreached =
+          new Date(inc.slaDueAt).getTime() < now &&
+          inc.triageStatus !== "RESOLVED";
+        const tone: ToneKey = inc.syncConflict
+          ? "conflict"
+          : inc.triageStatus === "DISPATCHED"
+            ? "dispatched"
+            : inc.triageStatus === "RESOLVED"
+              ? "resolved"
+              : isBreached
+                ? "breached"
+                : "normal";
+
+        return {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [inc.lng, inc.lat] },
+          properties: {
+            id: inc.id,
+            iconId: getIconImageId(
+              pickIconKey(inc.category, inc.triageStatus),
+              tone,
+            ),
+          },
+        };
+      }),
     });
-    threeLayerRef.current?.setIncidents(incidents);
   }, [incidents]);
 
   async function handleSave() {
@@ -256,13 +258,14 @@ export default function Workbench() {
 
   function focusIncident(inc: QueueIncident) {
     loadDetail(inc.id);
+    setMobileTab("map");
     mapRef.current?.flyTo({
       center: [inc.lng, inc.lat],
-      zoom: 18.5,
-      pitch: 65,
-      duration: 900,
+      zoom: 16.5,
+      duration: 700,
     });
   }
+
   return (
     <div className="workbench">
       {/* Left Rail: Queue */}
@@ -424,6 +427,7 @@ export default function Workbench() {
           )}
         </div>
       </aside>
+
       <nav className="mobile-nav" aria-label="Workbench views">
         <button
           className={mobileTab === "map" ? "active" : ""}
