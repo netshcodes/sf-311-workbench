@@ -246,3 +246,89 @@ export async function updateIncident(
     client.release();
   }
 }
+
+export async function listIncidentsInBbox(
+  bbox: [number, number, number, number], // [minLng, minLat, maxLng, maxLat]
+  filters?: { status?: TriageStatus; limit?: number },
+): Promise<(Incident & { caseCount: number })[]> {
+  const [minLng, minLat, maxLng, maxLat] = bbox;
+  const limit = Math.min(filters?.limit ?? 300, 1000);
+
+  const res = await pool.query(
+    `SELECT
+       i.id, i.category,
+       ST_X(i.centroid::geometry) AS lng,
+       ST_Y(i.centroid::geometry) AS lat,
+       i.triage_status AS "triageStatus",
+       i.priority,
+       i.assigned_crew AS "assignedCrew",
+       i.sla_due_at AS "slaDueAt",
+       i.sync_conflict AS "syncConflict",
+       i.conflict_reason AS "conflictReason",
+       i.version,
+       i.created_at AS "createdAt",
+       i.updated_at AS "updatedAt",
+       COUNT(ic.service_request_id)::int AS "caseCount"
+     FROM incidents i
+     LEFT JOIN incident_cases ic ON ic.incident_id = i.id
+     WHERE ST_Intersects(
+       i.centroid::geometry,
+       ST_MakeEnvelope($1, $2, $3, $4, 4326)
+     )
+     AND ($5::text IS NULL OR i.triage_status = $5)
+     GROUP BY i.id
+     ORDER BY i.sync_conflict DESC, i.sla_due_at ASC
+     LIMIT $6`,
+    [minLng, minLat, maxLng, maxLat, filters?.status ?? null, limit],
+  );
+
+  return res.rows;
+}
+
+export async function getIncidentDetail(id: string) {
+  const incRes = await pool.query(
+    `SELECT
+       id, category,
+       ST_X(centroid::geometry) AS lng,
+       ST_Y(centroid::geometry) AS lat,
+       triage_status AS "triageStatus",
+       priority,
+       assigned_crew AS "assignedCrew",
+       sla_due_at AS "slaDueAt",
+       sync_conflict AS "syncConflict",
+       conflict_reason AS "conflictReason",
+       version,
+       created_at AS "createdAt",
+       updated_at AS "updatedAt"
+     FROM incidents WHERE id = $1`,
+    [id],
+  );
+  if (incRes.rows.length === 0) return null;
+
+  const [casesRes, eventsRes] = await Promise.all([
+    pool.query(
+      `SELECT r.service_request_id AS "serviceRequestId", r.requested_at AS "requestedAt",
+              r.city_status AS "cityStatus", r.category, r.subtype, r.address, r.district,
+              ic.assignment_source AS "assignmentSource", ic.locked
+       FROM incident_cases ic
+       JOIN raw_311_cases r ON r.service_request_id = ic.service_request_id
+       WHERE ic.incident_id = $1
+       ORDER BY r.requested_at DESC`,
+      [id],
+    ),
+    pool.query(
+      `SELECT id, incident_id AS "incidentId", actor, event_type AS "eventType",
+              payload, created_at AS "createdAt"
+       FROM incident_events
+       WHERE incident_id = $1
+       ORDER BY created_at DESC`,
+      [id],
+    ),
+  ]);
+
+  return {
+    incident: incRes.rows[0] as Incident,
+    cases: casesRes.rows,
+    events: eventsRes.rows,
+  };
+}
