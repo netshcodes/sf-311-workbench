@@ -3,6 +3,7 @@ import type { AuthUser, Role, UserRecord } from "../auth/types";
 import { normalizeEmail } from "../auth/validation";
 import { pool } from "./client";
 import { isUniqueViolation } from "./pgErrors";
+import { insertRoleAudit } from "./roleAudit";
 
 export interface CreateUserInput {
   email: string; // normalized inside repo via normalizeEmail
@@ -100,6 +101,58 @@ export async function createUser(input: CreateUserInput): Promise<UserRecord> {
       throw new AuthError("EMAIL_TAKEN");
     }
     throw err;
+  }
+}
+
+export interface CreateViewerUserInput {
+  email: string; // normalized inside repo via normalizeEmail
+  passwordHash: string;
+  now?: Date; // default new Date()
+}
+
+/** Signup-only: creates an active VIEWER and a SIGNUP audit row in one transaction. No role param exists. */
+export async function createViewerUser(input: CreateViewerUserInput): Promise<AuthUser> {
+  const email = normalizeEmail(input.email);
+  const now = input.now ?? new Date();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const res = await client.query<AuthUserRow>(
+      `INSERT INTO users (email, password_hash, role, is_active, created_at, updated_at)
+       VALUES ($1, $2, 'VIEWER', TRUE, $3, $3)
+       RETURNING id, email, role, is_active AS "isActive", created_at AS "createdAt",
+                 updated_at AS "updatedAt", last_login_at AS "lastLoginAt"`,
+      [email, input.passwordHash, now],
+    );
+    const user = mapAuthUserRow(res.rows[0]);
+    await insertRoleAudit(
+      {
+        actorUserId: user.id,
+        actorEmail: user.email,
+        targetUserId: user.id,
+        targetEmail: user.email,
+        action: "SIGNUP",
+        oldRole: null,
+        newRole: "VIEWER",
+        oldIsActive: null,
+        newIsActive: true,
+      },
+      client,
+    );
+    await client.query("COMMIT");
+    return user;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // ignore rollback failure
+    }
+    if (isUniqueViolation(err)) {
+      throw new AuthError("EMAIL_TAKEN");
+    }
+    throw err;
+  } finally {
+    client.release();
   }
 }
 
