@@ -18,7 +18,11 @@ interface Soda311Row {
   service_subtype?: string;
   address?: string;
   supervisor_district?: string;
-  point?: { coordinates?: [number, number] };
+  point?: {
+    coordinates?: [number, number];
+    longitude?: number | string;
+    latitude?: number | string;
+  };
   [key: string]: unknown;
 }
 
@@ -56,6 +60,11 @@ function mapRow(r: Soda311Row): Raw311Case | null {
     ? parseInt(r.supervisor_district, 10)
     : NaN;
 
+  const rawLng = r.point?.coordinates?.[0] ?? r.point?.longitude;
+  const rawLat = r.point?.coordinates?.[1] ?? r.point?.latitude;
+  const lng = rawLng !== undefined ? Number(rawLng) : null;
+  const lat = rawLat !== undefined ? Number(rawLat) : null;
+
   return {
     serviceRequestId: r.service_request_id,
     requestedAt: new Date(r.requested_datetime),
@@ -67,12 +76,11 @@ function mapRow(r: Soda311Row): Raw311Case | null {
     agency: r.agency_responsible ?? null,
     address: r.address ?? null,
     district: Number.isNaN(parsedDistrict) ? null : parsedDistrict,
-    lng: r.point?.coordinates?.[0] ?? null,
-    lat: r.point?.coordinates?.[1] ?? null,
+    lng: lng !== null && !Number.isNaN(lng) ? lng : null,
+    lat: lat !== null && !Number.isNaN(lat) ? lat : null,
     rawPayload: r,
   };
 }
-
 async function runSync() {
   const startCursor = await getWatermark(DATASET_ID);
   console.log(`Starting sync from watermark: ${startCursor.toISOString()}`);
