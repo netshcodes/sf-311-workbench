@@ -14,6 +14,7 @@ import {
 } from "../sessions";
 import {
   createUser,
+  createViewerUser,
   findUserByEmail,
   findUserById,
   listUsers,
@@ -127,6 +128,62 @@ describe("users repository", () => {
     const found = await findUserById(created.id);
     expect(found?.lastLoginAt).toBeInstanceOf(Date);
     expect(found?.lastLoginAt?.getTime()).toBe(at.getTime());
+  });
+});
+
+describe("createViewerUser (signup path)", () => {
+  it("creates an active VIEWER and writes one SIGNUP audit row atomically", async () => {
+    const email = testEmail("signup");
+
+    const user = await createViewerUser({ email: email.toUpperCase(), passwordHash: hashA });
+
+    expect(user.email).toBe(email);
+    expect(user.role).toBe("VIEWER");
+    expect(user.isActive).toBe(true);
+    expect(user.lastLoginAt).toBeNull();
+    expect("passwordHash" in user).toBe(false);
+
+    const stored = await findUserByEmail(email);
+    expect(stored?.passwordHash).toBe(hashA);
+
+    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      action: "SIGNUP",
+      actorUserId: user.id,
+      actorEmail: email,
+      targetUserId: user.id,
+      targetEmail: email,
+      oldRole: null,
+      newRole: "VIEWER",
+      oldIsActive: null,
+      newIsActive: true,
+    });
+  });
+
+  it("rejects a duplicate email case-insensitively with EMAIL_TAKEN and rolls back", async () => {
+    const email = testEmail("signup-duplicate");
+    const user = await createViewerUser({ email, passwordHash: hashA });
+
+    const err = await captureError(
+      createViewerUser({ email: email.toUpperCase(), passwordHash: hashB }),
+    );
+
+    expect(err).toBeInstanceOf(AuthError);
+    if (err instanceof AuthError) {
+      expect(err.code).toBe("EMAIL_TAKEN");
+      expect(err.status).toBe(409);
+    }
+
+    const countRes = await pool.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM users WHERE LOWER(email) = $1`,
+      [email],
+    );
+    expect(countRes.rows[0].count).toBe(1);
+
+    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0].targetUserId).toBe(user.id);
   });
 });
 
