@@ -26,3 +26,4 @@ Output format (strict):
 
 - First line MUST be either `VERDICT: APPROVED` or `VERDICT: CHANGES_REQUIRED`.
 - If `CHANGES_REQUIRED`, list every blocking issue with exact `file:line`, why it fails, and the required fix.
+- Confirm `git branch --show-current` is a feature branch (NOT `main`). Fail with `CHANGES_REQUIRED` if work is on `main`.

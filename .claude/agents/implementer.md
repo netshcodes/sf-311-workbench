@@ -17,3 +17,4 @@ Rules:
   1. `npx tsc --noEmit`
   2. `npm test`
 - Do not hand off until both commands exit 0. If the Reviewer returns `CHANGES_REQUIRED`, fix every item and re-run both checks.
+- **Git safety:** NEVER commit to `main` and NEVER run `git push`. Before making any edits, verify `git branch --show-current` is NOT `main`. If on `main`, stop and report it.
