@@ -70,6 +70,11 @@ function mapError(err: unknown): AuthHttpResult {
   };
 }
 
+/** Public error mapper reused by protected API routes: AuthError → { error, code } at its status; anything else → 500 INTERNAL_ERROR without leaking details. */
+export function toAuthErrorResult(err: unknown): AuthHttpResult {
+  return mapError(err);
+}
+
 function jsonResult(status: number, body: unknown): AuthHttpResult {
   return { status, body, headers: noStoreHeaders() };
 }

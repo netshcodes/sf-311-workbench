@@ -1,20 +1,25 @@
 import { pool } from "./client";
 import {
+  INCIDENT_LIST_LIMIT,
+  isIncidentId,
+  OptimisticLockError,
+  type IncidentDetail,
+  type IncidentDetailCase,
+  type IncidentListFilters,
+  type IncidentListRow,
+} from "../domain/incidents";
+import {
   getSlaHoursForCategory,
   type Incident,
+  type IncidentEvent,
   type Priority,
   type TriageStatus,
 } from "../domain/types";
 
+export { OptimisticLockError } from "../domain/incidents";
+
 const CLUSTER_RADIUS_METERS = 75;
 const CLUSTER_WINDOW_HOURS = 48;
-
-export class OptimisticLockError extends Error {
-  constructor(id: string) {
-    super(`Version conflict updating incident ${id}`);
-    this.name = "OptimisticLockError";
-  }
-}
 
 /**
  * Assigns a raw 311 case to an existing open incident (within 75m & 48h, same category)
@@ -285,7 +290,78 @@ export async function listIncidentsInBbox(
   return res.rows;
 }
 
-export async function getIncidentDetail(id: string) {
+export async function listIncidents(
+  filters: IncidentListFilters,
+): Promise<IncidentListRow[]> {
+  const res = await pool.query(
+    `SELECT
+       i.id, i.category,
+       ST_X(i.centroid::geometry) AS lng,
+       ST_Y(i.centroid::geometry) AS lat,
+       i.triage_status AS "triageStatus",
+       i.priority,
+       i.assigned_crew AS "assignedCrew",
+       i.sla_due_at AS "slaDueAt",
+       i.sync_conflict AS "syncConflict",
+       i.conflict_reason AS "conflictReason",
+       i.version,
+       i.created_at AS "createdAt",
+       i.updated_at AS "updatedAt",
+       COUNT(ic.service_request_id)::int AS "caseCount",
+       (
+         SELECT r.address
+         FROM incident_cases ic2
+         JOIN raw_311_cases r ON r.service_request_id = ic2.service_request_id
+         WHERE ic2.incident_id = i.id
+         ORDER BY r.requested_at DESC
+         LIMIT 1
+       ) AS "primaryAddress"
+     FROM incidents i
+     LEFT JOIN incident_cases ic ON ic.incident_id = i.id
+     WHERE (
+       $1::text IS NULL
+       OR STRPOS(LOWER(i.id::text), LOWER($1)) > 0
+       OR STRPOS(LOWER(i.category), LOWER($1)) > 0
+       OR STRPOS(LOWER(COALESCE(i.assigned_crew, '')), LOWER($1)) > 0
+       OR EXISTS (
+         SELECT 1
+         FROM incident_cases icx
+         JOIN raw_311_cases rx ON rx.service_request_id = icx.service_request_id
+         WHERE icx.incident_id = i.id
+           AND (
+             STRPOS(LOWER(rx.service_request_id), LOWER($1)) > 0
+             OR STRPOS(LOWER(COALESCE(rx.address, '')), LOWER($1)) > 0
+             OR STRPOS(LOWER(COALESCE(rx.subtype, '')), LOWER($1)) > 0
+           )
+       )
+     )
+     AND ($2::text IS NULL OR i.triage_status = $2)
+     AND ($3::int IS NULL OR i.priority = $3)
+     AND (
+       $4::text IS NULL
+       OR ($4 = 'assigned' AND i.assigned_crew IS NOT NULL AND BTRIM(i.assigned_crew) <> '')
+       OR ($4 = 'unassigned' AND (i.assigned_crew IS NULL OR BTRIM(i.assigned_crew) = ''))
+     )
+     GROUP BY i.id
+     ORDER BY i.sync_conflict DESC, i.sla_due_at ASC, i.id ASC
+     LIMIT $5`,
+    [
+      filters.q,
+      filters.status,
+      filters.priority,
+      filters.crew,
+      INCIDENT_LIST_LIMIT,
+    ],
+  );
+
+  return res.rows as IncidentListRow[];
+}
+
+export async function getIncidentDetail(
+  id: string,
+): Promise<IncidentDetail | null> {
+  if (!isIncidentId(id)) return null;
+
   const incRes = await pool.query(
     `SELECT
        id, category,
@@ -317,7 +393,7 @@ export async function getIncidentDetail(id: string) {
       [id],
     ),
     pool.query(
-      `SELECT id, incident_id AS "incidentId", actor, event_type AS "eventType",
+      `SELECT id::int AS id, incident_id AS "incidentId", actor, event_type AS "eventType",
               payload, created_at AS "createdAt"
        FROM incident_events
        WHERE incident_id = $1
@@ -328,7 +404,7 @@ export async function getIncidentDetail(id: string) {
 
   return {
     incident: incRes.rows[0] as Incident,
-    cases: casesRes.rows,
-    events: eventsRes.rows,
+    cases: casesRes.rows as IncidentDetailCase[],
+    events: eventsRes.rows as IncidentEvent[],
   };
 }

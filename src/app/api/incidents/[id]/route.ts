@@ -1,52 +1,46 @@
-import { NextRequest, NextResponse } from "next/server";
-import {
-  getIncidentDetail,
-  OptimisticLockError,
-  updateIncident,
-} from "@/db/incidents";
+import type { NextRequest } from "next/server";
+import { toAuthErrorResult } from "@/auth/http";
+import { toNextResponse } from "@/auth/nextRoute";
+import { requirePermission } from "@/auth/policy";
+import { getCurrentUserFromRequest } from "@/auth/server";
+import { incidentHttp } from "@/incidents/runtime";
+import { handleIncidentRoute } from "@/incidents/nextRoute";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params;
-  const detail = await getIncidentDetail(id);
-  if (!detail)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(detail);
+  try {
+    const user = requirePermission(
+      await getCurrentUserFromRequest(req),
+      "incidents:read",
+    );
+    const { id } = await context.params;
+    return await handleIncidentRoute(req, incidentHttp.get, {
+      user,
+      incidentId: id,
+    });
+  } catch (err) {
+    return toNextResponse(toAuthErrorResult(err));
+  }
 }
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params;
-  const body = await req.json();
-
-  if (typeof body.version !== "number") {
-    return NextResponse.json(
-      { error: "version (number) is required for optimistic locking" },
-      { status: 400 },
-    );
-  }
-
   try {
-    const updated = await updateIncident(
-      id,
-      body.version,
-      {
-        triageStatus: body.triageStatus,
-        priority: body.priority,
-        assignedCrew: body.assignedCrew,
-        syncConflict: body.syncConflict,
-      },
-      body.actor ?? "operator:web",
+    const user = requirePermission(
+      await getCurrentUserFromRequest(req),
+      "incidents:update",
     );
-    return NextResponse.json({ incident: updated });
+    const { id } = await context.params;
+    return await handleIncidentRoute(req, incidentHttp.update, {
+      user,
+      incidentId: id,
+      parseJsonBody: true,
+    });
   } catch (err) {
-    if (err instanceof OptimisticLockError) {
-      return NextResponse.json({ error: err.message }, { status: 409 });
-    }
-    throw err;
+    return toNextResponse(toAuthErrorResult(err));
   }
 }
