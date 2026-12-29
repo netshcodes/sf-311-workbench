@@ -9,6 +9,9 @@ model: sonnet
 
 Rules:
 
+- Include the GitHub issue number in the branch name (`feat/issue-<num>-<slug>`) and in the commit body (`Closes #<num>`).
+  - After `@reviewer` returns `VERDICT: APPROVED` and you merge locally into `main`, comment the merge commit hash and close the ticket: `gh issue close <num> --comment "Merged locally to main (<sha>) after reviewer approval."`.
+
 - Follow the Architect's spec strictly—exact file paths, types, signatures, and security invariants.
 - Match the existing codebase conventions: Next.js App Router (ESM), strict TypeScript (no `any`), parameterized SQL via `pg`, and the `america.gov`-inspired civic light UI (`#f5f5f3` canvas, `#0f2b5b` navy actions, `#b91c1c` crimson alerts, Newsreader serif headings).
 - Never trust client-supplied `role` or `actor` fields on API mutations.
