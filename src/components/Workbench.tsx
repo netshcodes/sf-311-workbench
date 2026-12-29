@@ -50,6 +50,10 @@ export default function Workbench() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  const [mobileTab, setMobileTab] = useState<"map" | "queue" | "inspector">(
+    "map",
+  );
+
   const fetchViewportIncidents = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
@@ -134,7 +138,11 @@ export default function Workbench() {
 
       map.on("click", "incident-points", (e) => {
         const id = e.features?.[0]?.properties?.id;
-        if (id) loadDetail(id);
+        if (id) {
+          loadDetail(id);
+          setSelectedId(id);
+          setMobileTab("inspector");
+        }
       });
 
       map.on("mouseenter", "incident-points", () => {
@@ -242,7 +250,7 @@ export default function Workbench() {
   return (
     <div className="workbench">
       {/* Left Rail: Queue */}
-      <aside className="panel">
+      <aside className={`panel ${mobileTab === "queue" ? "mobile-open" : ""}`}>
         <div className="panel-header">
           <span>SF 311 Triage Queue</span>
           <span className="badge">{incidents.length} in view</span>
@@ -295,7 +303,9 @@ export default function Workbench() {
       <main ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
 
       {/* Right Drawer: Detail & Write-Back */}
-      <aside className="panel right">
+      <aside
+        className={`panel right ${mobileTab === "inspector" ? "mobile-open" : ""}`}
+      >
         <div className="panel-header">
           <span>Incident Inspector</span>
           {detail && <span className="badge">v{detail.incident.version}</span>}
@@ -398,6 +408,26 @@ export default function Workbench() {
           )}
         </div>
       </aside>
+      <nav className="mobile-nav" aria-label="Workbench views">
+        <button
+          className={mobileTab === "map" ? "active" : ""}
+          onClick={() => setMobileTab("map")}
+        >
+          Map
+        </button>
+        <button
+          className={mobileTab === "queue" ? "active" : ""}
+          onClick={() => setMobileTab("queue")}
+        >
+          Queue ({incidents.length})
+        </button>
+        <button
+          className={mobileTab === "inspector" ? "active" : ""}
+          onClick={() => setMobileTab("inspector")}
+        >
+          Inspector
+        </button>
+      </nav>
     </div>
   );
 }

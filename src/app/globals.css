@@ -248,3 +248,67 @@ body {
   border-radius: 8px;
   line-height: 1.4;
 }
+
+/* Mobile bottom switcher (hidden on desktop) */
+.mobile-nav {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .workbench {
+    display: block;
+    position: relative;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  .workbench > main {
+    position: absolute;
+    inset: 0;
+  }
+
+  .panel {
+    position: fixed;
+    inset: 0 0 64px 0; /* leave room for bottom pill bar */
+    z-index: 20;
+    border: none;
+    transform: translateY(105%);
+    transition: transform 0.22s ease;
+  }
+
+  .panel.mobile-open {
+    transform: translateY(0);
+  }
+
+  .mobile-nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(17, 19, 24, 0.12);
+  }
+
+  .mobile-nav button {
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 9px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .mobile-nav button.active {
+    background: var(--navy);
+    color: #ffffff;
+  }
+}
