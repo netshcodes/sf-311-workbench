@@ -67,3 +67,5 @@ CREATE TABLE sync_watermarks (
 INSERT INTO sync_watermarks (dataset_id, last_cursor_ts)
 VALUES ('vw6y-z8j6', NOW() - INTERVAL '14 days')
 ON CONFLICT (dataset_id) DO NOTHING;
+
+\ir migrations/001_auth_core.sql
