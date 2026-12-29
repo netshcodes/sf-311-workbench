@@ -80,7 +80,7 @@ export default function Workbench() {
     maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
       center: [-122.4194, 37.7749],
       zoom: 12.2,
       pitch: 45, // Tilted 3D perspective ready for Blender models
@@ -111,18 +111,18 @@ export default function Workbench() {
           "circle-color": [
             "case",
             ["get", "syncConflict"],
-            "#f59e0b",
+            "#d97706",
             ["get", "isBreached"],
-            "#ef4444",
+            "#b91c1c",
             ["==", ["get", "triageStatus"], "DISPATCHED"],
-            "#3b82f6",
+            "#0f2b5b",
             ["==", ["get", "triageStatus"], "RESOLVED"],
-            "#10b981",
-            "#38bdf8",
+            "#059669",
+            "#334155",
           ],
-          "circle-stroke-width": 1.5,
-          "circle-stroke-color": "#0b0f17",
-          "circle-opacity": 0.9,
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+          "circle-opacity": 0.92,
         },
       });
 
