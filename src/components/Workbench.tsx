@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
+import { incidentDetailPath } from "@/auth/routes";
+import { PRIORITY_LABELS } from "@/domain/incidents";
 import type { Incident, Priority, TriageStatus } from "@/domain/types";
 import {
   getIconImageId,
@@ -38,7 +41,7 @@ const STATUSES: Array<TriageStatus | "ALL"> = [
   "RESOLVED",
 ];
 
-export default function Workbench() {
+export default function Workbench({ canTriage }: { canTriage: boolean }) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
 
@@ -66,7 +69,9 @@ export default function Workbench() {
     const qs = new URLSearchParams({ bbox });
     if (statusFilter !== "ALL") qs.set("status", statusFilter);
 
-    const res = await fetch(`/api/incidents?${qs.toString()}`);
+    const res = await fetch(`/api/incidents?${qs.toString()}`, {
+      credentials: "same-origin",
+    });
     if (!res.ok) return;
     const data = await res.json();
     setIncidents(data.incidents ?? []);
@@ -75,7 +80,9 @@ export default function Workbench() {
   const loadDetail = useCallback(async (id: string) => {
     setSelectedId(id);
     setSaveError(null);
-    const res = await fetch(`/api/incidents/${id}`);
+    const res = await fetch(`/api/incidents/${id}`, {
+      credentials: "same-origin",
+    });
     if (!res.ok) return;
     const data: IncidentDetail = await res.json();
     setDetail(data);
@@ -221,39 +228,50 @@ export default function Workbench() {
   }, [incidents]);
 
   async function handleSave() {
-    if (!detail) return;
+    if (!detail || !canTriage) return;
     setSaving(true);
     setSaveError(null);
 
-    const res = await fetch(`/api/incidents/${detail.incident.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        version: detail.incident.version,
-        triageStatus: editStatus,
-        priority: editPriority,
-        assignedCrew: editCrew.trim() || null,
-        actor: "operator:nitish",
-      }),
-    });
+    const incidentId = detail.incident.id;
+    try {
+      const res = await fetch(`/api/incidents/${incidentId}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version: detail.incident.version,
+          triageStatus: editStatus,
+          priority: editPriority,
+          assignedCrew: editCrew.trim() || null,
+        }),
+      });
 
-    setSaving(false);
-    if (res.status === 409) {
-      setSaveError(
-        "Version conflict: another operator updated this incident. Reloading...",
-      );
-      await loadDetail(detail.incident.id);
-      return;
-    }
-    if (!res.ok) {
-      setSaveError("Failed to save changes.");
-      return;
-    }
+      if (res.status === 409) {
+        await loadDetail(incidentId);
+        setSaveError(
+          "Version conflict: another operator updated this incident. Reloading...",
+        );
+        return;
+      }
+      if (res.status === 403) {
+        setSaveError("You do not have permission to update incidents.");
+        return;
+      }
+      if (res.status === 401) {
+        setSaveError("Your session has expired. Please sign in again.");
+        return;
+      }
+      if (!res.ok) {
+        setSaveError("Failed to save changes.");
+        return;
+      }
 
-    await Promise.all([
-      loadDetail(detail.incident.id),
-      fetchViewportIncidents(),
-    ]);
+      await Promise.all([loadDetail(incidentId), fetchViewportIncidents()]);
+    } catch {
+      setSaveError("Network error. Failed to save changes.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function focusIncident(inc: QueueIncident) {
@@ -353,48 +371,83 @@ export default function Workbench() {
               )}
               {saveError && <div className="error-banner">{saveError}</div>}
 
-              <label className="field">
-                Status
-                <select
-                  value={editStatus}
-                  onChange={(e) =>
-                    setEditStatus(e.target.value as TriageStatus)
-                  }
-                >
-                  <option value="NEW">NEW</option>
-                  <option value="TRIAGED">TRIAGED</option>
-                  <option value="DISPATCHED">DISPATCHED</option>
-                  <option value="RESOLVED">RESOLVED</option>
-                </select>
-              </label>
+              {canTriage ? (
+                <>
+                  <label className="field">
+                    Status
+                    <select
+                      value={editStatus}
+                      onChange={(e) =>
+                        setEditStatus(e.target.value as TriageStatus)
+                      }
+                    >
+                      <option value="NEW">NEW</option>
+                      <option value="TRIAGED">TRIAGED</option>
+                      <option value="DISPATCHED">DISPATCHED</option>
+                      <option value="RESOLVED">RESOLVED</option>
+                    </select>
+                  </label>
 
-              <label className="field">
-                Priority
-                <select
-                  value={editPriority}
-                  onChange={(e) =>
-                    setEditPriority(Number(e.target.value) as Priority)
-                  }
-                >
-                  <option value={1}>P1 - Critical</option>
-                  <option value={2}>P2 - High</option>
-                  <option value={3}>P3 - Medium</option>
-                  <option value={4}>P4 - Low</option>
-                </select>
-              </label>
+                  <label className="field">
+                    Priority
+                    <select
+                      value={editPriority}
+                      onChange={(e) =>
+                        setEditPriority(Number(e.target.value) as Priority)
+                      }
+                    >
+                      <option value={1}>P1 - Critical</option>
+                      <option value={2}>P2 - High</option>
+                      <option value={3}>P3 - Medium</option>
+                      <option value={4}>P4 - Low</option>
+                    </select>
+                  </label>
 
-              <label className="field">
-                Assigned Crew
-                <input
-                  value={editCrew}
-                  onChange={(e) => setEditCrew(e.target.value)}
-                  placeholder="e.g. DPW-North-3"
-                />
-              </label>
+                  <label className="field">
+                    Assigned Crew
+                    <input
+                      value={editCrew}
+                      onChange={(e) => setEditCrew(e.target.value)}
+                      placeholder="e.g. DPW-North-3"
+                    />
+                  </label>
 
-              <button className="btn" onClick={handleSave} disabled={saving}>
-                {saving ? "Saving..." : "Save Triage Update"}
-              </button>
+                  <button
+                    className="btn"
+                    onClick={handleSave}
+                    disabled={saving}
+                  >
+                    {saving ? "Saving..." : "Save Triage Update"}
+                  </button>
+                </>
+              ) : (
+                <div className="inspector-readonly">
+                  <p className="readonly-note">
+                    Read-only access — VIEWER role cannot change triage state.
+                  </p>
+                  <dl className="detail-list">
+                    <div>
+                      <dt>Status</dt>
+                      <dd>{detail.incident.triageStatus}</dd>
+                    </div>
+                    <div>
+                      <dt>Priority</dt>
+                      <dd>{PRIORITY_LABELS[detail.incident.priority]}</dd>
+                    </div>
+                    <div>
+                      <dt>Assigned Crew</dt>
+                      <dd>{detail.incident.assignedCrew ?? "Unassigned"}</dd>
+                    </div>
+                  </dl>
+                </div>
+              )}
+
+              <Link
+                className="row-link"
+                href={incidentDetailPath(detail.incident.id)}
+              >
+                Open incident record →
+              </Link>
 
               <div className="section-title">
                 Linked 311 Tickets ({detail.cases.length})
