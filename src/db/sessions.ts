@@ -1,3 +1,4 @@
+import type { Pool, PoolClient } from "pg";
 import type {
   SessionStore,
   SessionUserRecord,
@@ -96,8 +97,13 @@ export async function revokeSessionByTokenHash(tokenHash: string, now: Date): Pr
   return (res.rowCount ?? 0) > 0;
 }
 
-export async function revokeAllSessionsForUser(userId: string, now: Date): Promise<number> {
-  const res = await pool.query(
+export async function revokeAllSessionsForUser(
+  userId: string,
+  now: Date,
+  db?: Pool | PoolClient,
+): Promise<number> {
+  const runner = db ?? pool;
+  const res = await runner.query(
     `UPDATE sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL`,
     [userId, now],
   );
