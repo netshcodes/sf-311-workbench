@@ -89,7 +89,13 @@ export default function Workbench() {
       style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
       center: [-122.4194, 37.7749],
       zoom: 12.2,
-      pitch: 45, // Tilted 3D perspective ready for Blender models
+      minZoom: 11.5, // Prevents zooming out past SF
+      maxZoom: 20, // Allows street-level 3D inspection
+      maxBounds: [
+        [-122.53, 37.69], // Southwest (Ocean Beach / Daly City border)
+        [-122.34, 37.83], // Northeast (Golden Gate / Treasure Island)
+      ],
+      pitch: 45,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -137,14 +143,24 @@ export default function Workbench() {
       threeLayerRef.current = threeLayer;
 
       map.on("click", "incident-points", (e) => {
-        const id = e.features?.[0]?.properties?.id;
-        if (id) {
-          loadDetail(id);
-          setSelectedId(id);
-          setMobileTab("inspector");
+        const feature = e.features?.[0];
+        const id = feature?.properties?.id;
+        if (!id) return;
+
+        loadDetail(id);
+        setSelectedId(id);
+        setMobileTab("inspector");
+
+        if (feature.geometry.type === "Point") {
+          const [lng, lat] = feature.geometry.coordinates;
+          map.flyTo({
+            center: [lng, lat],
+            zoom: 18.5,
+            pitch: 65,
+            duration: 900,
+          });
         }
       });
-
       map.on("mouseenter", "incident-points", () => {
         map.getCanvas().style.cursor = "pointer";
       });
@@ -242,11 +258,11 @@ export default function Workbench() {
     loadDetail(inc.id);
     mapRef.current?.flyTo({
       center: [inc.lng, inc.lat],
-      zoom: 15.5,
-      pitch: 55,
+      zoom: 18.5,
+      pitch: 65,
+      duration: 900,
     });
   }
-
   return (
     <div className="workbench">
       {/* Left Rail: Queue */}
