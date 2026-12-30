@@ -15,6 +15,29 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <AppNav items={items} user={{ email: user.email, role: user.role }} />
       <div className="app-main">{children}</div>
+      <footer className="app-footer">
+        <span>
+          Built by{" "}
+          <a
+            href="https://github.com/netshcodes"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            @netshcodes
+          </a>{" "}
+          · MIT License
+        </span>
+        <span>
+          Data from{" "}
+          <a
+            href="https://data.sfgov.org/City-Infrastructure/311-Cases/vw6y-z8j6"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            DataSF 311 Service Requests
+          </a>
+        </span>
+      </footer>
     </div>
   );
 }
