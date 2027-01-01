@@ -28,7 +28,9 @@ function testEmail(label: string): string {
 }
 
 async function cleanup(): Promise<void> {
-  await pool.query("DELETE FROM role_audit_log WHERE target_email LIKE $1", ["auth-test-%"]);
+  await pool.query("DELETE FROM role_audit_log WHERE target_email LIKE $1", [
+    "auth-test-%",
+  ]);
   await pool.query("DELETE FROM users WHERE email LIKE $1", ["auth-test-%"]);
 }
 
@@ -71,7 +73,9 @@ describe("users repository", () => {
     expect(created.lastLoginAt).toBeNull();
     expect(created.createdAt).toBeInstanceOf(Date);
     expect(created.updatedAt).toBeInstanceOf(Date);
-    expect(created.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(created.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
 
     const found = await findUserByEmail(email.toUpperCase());
     expect(found).not.toBeNull();
@@ -103,7 +107,10 @@ describe("users repository", () => {
 
   it("lists users without exposing passwordHash", async () => {
     const email = testEmail("list");
-    const created = await createUser({ email, passwordHash: "never-expose-this-hash" });
+    const created = await createUser({
+      email,
+      passwordHash: "never-expose-this-hash",
+    });
 
     const users = await listUsers();
     const listed = users.find((user) => user.id === created.id);
@@ -135,7 +142,10 @@ describe("createViewerUser (signup path)", () => {
   it("creates an active VIEWER and writes one SIGNUP audit row atomically", async () => {
     const email = testEmail("signup");
 
-    const user = await createViewerUser({ email: email.toUpperCase(), passwordHash: hashA });
+    const user = await createViewerUser({
+      email: email.toUpperCase(),
+      passwordHash: hashA,
+    });
 
     expect(user.email).toBe(email);
     expect(user.role).toBe("VIEWER");
@@ -146,7 +156,9 @@ describe("createViewerUser (signup path)", () => {
     const stored = await findUserByEmail(email);
     expect(stored?.passwordHash).toBe(hashA);
 
-    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    const auditRows = (await listRoleAudit(200)).filter(
+      (row) => row.targetEmail === email,
+    );
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0]).toMatchObject({
       action: "SIGNUP",
@@ -181,7 +193,9 @@ describe("createViewerUser (signup path)", () => {
     );
     expect(countRes.rows[0].count).toBe(1);
 
-    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    const auditRows = (await listRoleAudit(200)).filter(
+      (row) => row.targetEmail === email,
+    );
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0].targetUserId).toBe(user.id);
   });
@@ -237,7 +251,10 @@ describe("sessions repository", () => {
   });
 
   it("revokes a single session by token hash idempotently and sets revoked_at", async () => {
-    const user = await createUser({ email: testEmail("revoke"), passwordHash: "hash" });
+    const user = await createUser({
+      email: testEmail("revoke"),
+      passwordHash: "hash",
+    });
     const tokenHash = hashSessionToken(generateSessionToken());
     const now = new Date();
     await insertSession({
@@ -259,8 +276,14 @@ describe("sessions repository", () => {
   });
 
   it("revokeAllSessionsForUser revokes only the target user's unrevoked sessions", async () => {
-    const userA = await createUser({ email: testEmail("revoke-all-a"), passwordHash: "hash" });
-    const userB = await createUser({ email: testEmail("revoke-all-b"), passwordHash: "hash" });
+    const userA = await createUser({
+      email: testEmail("revoke-all-a"),
+      passwordHash: "hash",
+    });
+    const userB = await createUser({
+      email: testEmail("revoke-all-b"),
+      passwordHash: "hash",
+    });
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 3600_000);
 
@@ -285,13 +308,19 @@ describe("sessions repository", () => {
     expect(await revokeAllSessionsForUser(userA.id, revokeAt)).toBe(2);
     expect(await revokeAllSessionsForUser(userA.id, revokeAt)).toBe(0);
 
-    expect((await findSessionWithUserByTokenHash(aFirst))?.session.revokedAt?.getTime()).toBe(
-      revokeAt.getTime(),
-    );
-    expect((await findSessionWithUserByTokenHash(aSecond))?.session.revokedAt?.getTime()).toBe(
-      revokeAt.getTime(),
-    );
-    expect((await findSessionWithUserByTokenHash(bOnly))?.session.revokedAt).toBeNull();
+    expect(
+      (
+        await findSessionWithUserByTokenHash(aFirst)
+      )?.session.revokedAt?.getTime(),
+    ).toBe(revokeAt.getTime());
+    expect(
+      (
+        await findSessionWithUserByTokenHash(aSecond)
+      )?.session.revokedAt?.getTime(),
+    ).toBe(revokeAt.getTime());
+    expect(
+      (await findSessionWithUserByTokenHash(bOnly))?.session.revokedAt,
+    ).toBeNull();
   });
 });
 
@@ -299,14 +328,19 @@ describe("bootstrapAdmin", () => {
   it("creates an active ADMIN and appends a BOOTSTRAP_ADMIN audit row", async () => {
     const email = testEmail("bootstrap-new");
 
-    const { user, created } = await bootstrapAdmin({ email, passwordHash: hashA });
+    const { user, created } = await bootstrapAdmin({
+      email,
+      passwordHash: hashA,
+    });
 
     expect(created).toBe(true);
     expect(user.email).toBe(email);
     expect(user.role).toBe("ADMIN");
     expect(user.isActive).toBe(true);
 
-    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    const auditRows = (await listRoleAudit(200)).filter(
+      (row) => row.targetEmail === email,
+    );
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0]).toMatchObject({
       action: "BOOTSTRAP_ADMIN",
@@ -328,7 +362,10 @@ describe("bootstrapAdmin", () => {
     const first = await bootstrapAdmin({ email, passwordHash: hashA });
     expect(first.created).toBe(true);
 
-    const second = await bootstrapAdmin({ email: email.toUpperCase(), passwordHash: hashB });
+    const second = await bootstrapAdmin({
+      email: email.toUpperCase(),
+      passwordHash: hashB,
+    });
     expect(second.created).toBe(false);
     expect(second.user.id).toBe(first.user.id);
     expect(second.user.email).toBe(email);
@@ -341,7 +378,9 @@ describe("bootstrapAdmin", () => {
     );
     expect(countRes.rows[0].count).toBe(1);
 
-    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    const auditRows = (await listRoleAudit(200)).filter(
+      (row) => row.targetEmail === email,
+    );
     expect(auditRows).toHaveLength(2);
     expect(auditRows[0]).toMatchObject({
       action: "BOOTSTRAP_ADMIN",
@@ -389,10 +428,16 @@ describe("bootstrapAdmin", () => {
     expect(stored.isActive).toBe(true);
     expect(stored.passwordHash).toBe(hashB);
     expect(stored.passwordHash).not.toBe(hashA);
-    expect(await verifyPassword("Civic-Triage-2026!", stored.passwordHash)).toBe(false);
-    expect(await verifyPassword("Civic-Triage-2027!", stored.passwordHash)).toBe(true);
+    expect(
+      await verifyPassword("Civic-Triage-2026!", stored.passwordHash),
+    ).toBe(false);
+    expect(
+      await verifyPassword("Civic-Triage-2027!", stored.passwordHash),
+    ).toBe(true);
 
-    const auditRows = (await listRoleAudit(200)).filter((row) => row.targetEmail === email);
+    const auditRows = (await listRoleAudit(200)).filter(
+      (row) => row.targetEmail === email,
+    );
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0]).toMatchObject({
       action: "BOOTSTRAP_ADMIN",
@@ -437,7 +482,10 @@ describe("role_audit_log repository", () => {
     ]);
 
     const limited = await listRoleAudit(2);
-    expect(limited.map((entry) => entry.id)).toEqual([insertedIds[2], insertedIds[1]]);
+    expect(limited.map((entry) => entry.id)).toEqual([
+      insertedIds[2],
+      insertedIds[1],
+    ]);
 
     const zero = await listRoleAudit(0);
     expect(zero).toHaveLength(1);
@@ -496,10 +544,10 @@ describe("database constraints", () => {
 
   it("rejects a user row with an uppercase email", async () => {
     const err = await captureError(
-      pool.query(
-        `INSERT INTO users (email, password_hash) VALUES ($1, $2)`,
-        [`Auth-Test-${RUN_ID}-UpperCase@example.test`, "hash"],
-      ),
+      pool.query(`INSERT INTO users (email, password_hash) VALUES ($1, $2)`, [
+        `Auth-Test-${RUN_ID}-UpperCase@example.test`,
+        "hash",
+      ]),
     );
 
     expect(pgErrorCode(err)).toBe("23514");

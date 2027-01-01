@@ -48,17 +48,28 @@ const EXPECTED_MATRIX: Record<Role, Record<Permission, boolean>> = {
 const EXPECTED_PERMISSIONS: Record<Role, readonly Permission[]> = {
   VIEWER: ["incidents:read"],
   DISPATCHER: ["incidents:read", "incidents:update"],
-  ADMIN: ["incidents:read", "incidents:update", "admin:users:read", "admin:users:manage"],
+  ADMIN: [
+    "incidents:read",
+    "incidents:update",
+    "admin:users:read",
+    "admin:users:manage",
+  ],
 };
 
 const MATRIX_CASES = ROLES.flatMap((role) =>
-  PERMISSIONS.map((permission) => [role, permission, EXPECTED_MATRIX[role][permission]] as const),
+  PERMISSIONS.map(
+    (permission) =>
+      [role, permission, EXPECTED_MATRIX[role][permission]] as const,
+  ),
 );
 
 const ACTIVE_ADMIN: UserAccessState = { role: "ADMIN", isActive: true };
 const INACTIVE_ADMIN: UserAccessState = { role: "ADMIN", isActive: false };
 const ACTIVE_VIEWER: UserAccessState = { role: "VIEWER", isActive: true };
-const ACTIVE_DISPATCHER: UserAccessState = { role: "DISPATCHER", isActive: true };
+const ACTIVE_DISPATCHER: UserAccessState = {
+  role: "DISPATCHER",
+  isActive: true,
+};
 
 describe("RBAC permission matrix", () => {
   it.each(MATRIX_CASES)("can(%s, %s) === %s", (role, permission, expected) => {
@@ -94,13 +105,21 @@ describe("RBAC permission matrix", () => {
 });
 
 describe("requirePermission", () => {
-  const viewer: SessionUser = { id: "u-viewer", email: "viewer@sfgov.org", role: "VIEWER" };
+  const viewer: SessionUser = {
+    id: "u-viewer",
+    email: "viewer@sfgov.org",
+    role: "VIEWER",
+  };
   const dispatcher: SessionUser = {
     id: "u-dispatcher",
     email: "dispatcher@sfgov.org",
     role: "DISPATCHER",
   };
-  const admin: SessionUser = { id: "u-admin", email: "admin@sfgov.org", role: "ADMIN" };
+  const admin: SessionUser = {
+    id: "u-admin",
+    email: "admin@sfgov.org",
+    role: "ADMIN",
+  };
 
   it("returns the user when permitted", () => {
     expect(requirePermission(viewer, "incidents:read")).toBe(viewer);
@@ -113,7 +132,9 @@ describe("requirePermission", () => {
 
   it("throws UNAUTHENTICATED (401) when there is no user", () => {
     for (const user of [null, undefined]) {
-      const err = captureAuthError(() => requirePermission(user, "incidents:read"));
+      const err = captureAuthError(() =>
+        requirePermission(user, "incidents:read"),
+      );
       expect(err.code).toBe("UNAUTHENTICATED");
       expect(err.status).toBe(401);
     }
@@ -264,7 +285,9 @@ describe("anti-lockout rule", () => {
     );
     expect(demoteError.code).toBe("LAST_ADMIN_PROTECTED");
     expect(demoteError.status).toBe(409);
-    expect(demoteError.message).toBe("Cannot demote or deactivate the last active ADMIN");
+    expect(demoteError.message).toBe(
+      "Cannot demote or deactivate the last active ADMIN",
+    );
 
     const deactivateError = captureAuthError(() =>
       assertCanChangeUserAccess({

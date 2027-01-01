@@ -6,7 +6,11 @@ import type { IncidentApiRequest, IncidentHandler } from "./http";
 export async function handleIncidentRoute(
   req: NextRequest,
   handler: IncidentHandler,
-  options: { user: SessionUser | null; incidentId?: string; parseJsonBody?: boolean },
+  options: {
+    user: SessionUser | null;
+    incidentId?: string;
+    parseJsonBody?: boolean;
+  },
 ): Promise<NextResponse> {
   const request: IncidentApiRequest = {
     user: options.user,

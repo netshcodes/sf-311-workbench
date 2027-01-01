@@ -23,7 +23,9 @@ export function SignupForm() {
         credentials: "same-origin",
         body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
       if (!res.ok) {
         setError(data?.error ?? "Unable to create account. Please try again.");
         return;
@@ -74,7 +76,8 @@ export function SignupForm() {
         />
       </label>
       <p className="auth-hint" id="signup-password-hint">
-        At least 12 characters, including uppercase, lowercase, a number, and a symbol.
+        At least 12 characters, including uppercase, lowercase, a number, and a
+        symbol.
       </p>
       <button className="btn" type="submit" disabled={submitting}>
         {submitting ? "Creating account…" : "Create account"}

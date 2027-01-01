@@ -80,7 +80,10 @@ describe("password hashing", () => {
       ["missing parts", `scrypt$16384$8$1$${saltB64}`],
       ["bad base64 salt", `scrypt$16384$8$1$!!!!$${hashB64}`],
       ["bad base64 hash", `scrypt$16384$8$1$${saltB64}$not*base64`],
-      ["truncated hash", `scrypt$16384$8$1$${saltB64}$${parsed.hash.subarray(0, 16).toString("base64")}`],
+      [
+        "truncated hash",
+        `scrypt$16384$8$1$${saltB64}$${parsed.hash.subarray(0, 16).toString("base64")}`,
+      ],
       ["tampered last hash character", tamperedLastChar],
       ["non-base64 trailing char", `${valid.slice(0, -1)}!`],
       ["n out of range low", `scrypt$1$8$1$${saltB64}$${hashB64}`],
@@ -101,7 +104,9 @@ describe("password hashing", () => {
     expect(validatePasswordStrength(unicodePassword)).toEqual({ ok: true });
     const unicodeHash = await hashPassword(unicodePassword);
     expect(await verifyPassword(unicodePassword, unicodeHash)).toBe(true);
-    expect(await verifyPassword("Civic-Ünïcode-2026!@?", unicodeHash)).toBe(false);
+    expect(await verifyPassword("Civic-Ünïcode-2026!@?", unicodeHash)).toBe(
+      false,
+    );
 
     const maxPassword = `Aa1!${"x".repeat(PASSWORD_MAX_LENGTH - 4)}`;
     expect(Array.from(maxPassword)).toHaveLength(PASSWORD_MAX_LENGTH);
@@ -124,7 +129,9 @@ describe("password hashing", () => {
       ok: false,
       reasons: ["must be at least 12 characters"],
     });
-    expect(validatePasswordStrength(`Aa1!${"a".repeat(PASSWORD_MAX_LENGTH - 3)}`)).toEqual({
+    expect(
+      validatePasswordStrength(`Aa1!${"a".repeat(PASSWORD_MAX_LENGTH - 3)}`),
+    ).toEqual({
       ok: false,
       reasons: ["must be at most 128 characters"],
     });
@@ -177,7 +184,9 @@ describe("password hashing", () => {
     if (caught instanceof AuthError) {
       expect(caught.code).toBe("WEAK_PASSWORD");
       expect(caught.status).toBe(400);
-      expect(caught.message).toContain("Password does not meet strength requirements:");
+      expect(caught.message).toContain(
+        "Password does not meet strength requirements:",
+      );
       expect(caught.message).toContain("must be at least 12 characters");
       expect(caught.message).toContain("must include an uppercase letter");
       expect(caught.message).toContain("must include a digit");
@@ -195,8 +204,12 @@ describe("password hashing", () => {
     expect(parsed.n).toBe(16384);
     expect(parsed.r).toBe(8);
     expect(parsed.p).toBe(1);
-    expect(parsed.salt).toEqual(Buffer.from(parsed.salt.toString("base64"), "base64"));
-    expect(parsed.hash).toEqual(Buffer.from(parsed.hash.toString("base64"), "base64"));
+    expect(parsed.salt).toEqual(
+      Buffer.from(parsed.salt.toString("base64"), "base64"),
+    );
+    expect(parsed.hash).toEqual(
+      Buffer.from(parsed.hash.toString("base64"), "base64"),
+    );
     expect(
       `scrypt$${parsed.n}$${parsed.r}$${parsed.p}$${parsed.salt.toString("base64")}$${parsed.hash.toString("base64")}`,
     ).toBe(encoded);

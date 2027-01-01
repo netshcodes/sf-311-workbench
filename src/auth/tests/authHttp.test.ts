@@ -128,7 +128,10 @@ describe("signup handler", () => {
     const result = await handlers.signup(req({ bodyParseFailed: true }));
 
     expect(result.status).toBe(400);
-    expect(result.body).toEqual({ error: "Invalid JSON body", code: "INVALID_INPUT" });
+    expect(result.body).toEqual({
+      error: "Invalid JSON body",
+      code: "INVALID_INPUT",
+    });
     expect(result.setCookie).toBeUndefined();
     expect(db.users.size).toBe(0);
   });
@@ -138,10 +141,17 @@ describe("signup handler", () => {
 
     const mismatched = createAuthFixture();
     const r1 = await mismatched.handlers.signup(
-      req({ body, origin: "https://evil.example", secFetchSite: "same-origin" }),
+      req({
+        body,
+        origin: "https://evil.example",
+        secFetchSite: "same-origin",
+      }),
     );
     expect(r1.status).toBe(403);
-    expect(r1.body).toEqual({ error: "Cross-site request blocked", code: "FORBIDDEN" });
+    expect(r1.body).toEqual({
+      error: "Cross-site request blocked",
+      code: "FORBIDDEN",
+    });
     expect(mismatched.db.users.size).toBe(0);
 
     const noExpectedOrigin = createAuthFixture();
@@ -149,20 +159,30 @@ describe("signup handler", () => {
       req({ body, origin: "http://localhost:3000", expectedOrigin: null }),
     );
     expect(r2.status).toBe(403);
-    expect(r2.body).toEqual({ error: "Cross-site request blocked", code: "FORBIDDEN" });
+    expect(r2.body).toEqual({
+      error: "Cross-site request blocked",
+      code: "FORBIDDEN",
+    });
     expect(noExpectedOrigin.db.users.size).toBe(0);
 
     for (const secFetchSite of ["cross-site", "same-site"]) {
       const fixture = createAuthFixture();
       const result = await fixture.handlers.signup(req({ body, secFetchSite }));
       expect(result.status).toBe(403);
-      expect(result.body).toEqual({ error: "Cross-site request blocked", code: "FORBIDDEN" });
+      expect(result.body).toEqual({
+        error: "Cross-site request blocked",
+        code: "FORBIDDEN",
+      });
       expect(fixture.db.users.size).toBe(0);
     }
 
     const sameOrigin = createAuthFixture();
     const r3 = await sameOrigin.handlers.signup(
-      req({ body, origin: "http://localhost:3000", secFetchSite: "same-origin" }),
+      req({
+        body,
+        origin: "http://localhost:3000",
+        secFetchSite: "same-origin",
+      }),
     );
     expect(r3.status).toBe(201);
 
@@ -182,7 +202,9 @@ describe("signup handler", () => {
     expect(JSON.stringify(weak.body)).not.toContain("short");
     expect(weak.setCookie).toBeUndefined();
 
-    const missing = await handlers.signup(req({ body: { email: "viewer@example.gov" } }));
+    const missing = await handlers.signup(
+      req({ body: { email: "viewer@example.gov" } }),
+    );
     expect(missing.status).toBe(400);
     expect(missing.body).toEqual({
       error: "Email and password are required",
@@ -219,7 +241,9 @@ describe("login handler", () => {
     });
 
     const result = await handlers.login(
-      req({ body: { email: " Dispatcher@Example.gov ", password: STRONG_PASSWORD } }),
+      req({
+        body: { email: " Dispatcher@Example.gov ", password: STRONG_PASSWORD },
+      }),
     );
 
     expect(result.status).toBe(200);
@@ -250,13 +274,20 @@ describe("login handler", () => {
 
   it("returns identical 401 responses for wrong password and unknown email", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
 
     const wrongPassword = await handlers.login(
-      req({ body: { email: "viewer@example.gov", password: "Wrong-Password-2026!" } }),
+      req({
+        body: { email: "viewer@example.gov", password: "Wrong-Password-2026!" },
+      }),
     );
     const unknownEmail = await handlers.login(
-      req({ body: { email: "nobody@example.gov", password: "Wrong-Password-2026!" } }),
+      req({
+        body: { email: "nobody@example.gov", password: "Wrong-Password-2026!" },
+      }),
     );
 
     expect(wrongPassword.status).toBe(401);
@@ -280,14 +311,24 @@ describe("login handler", () => {
     });
 
     const correct = await handlers.login(
-      req({ body: { email: "disabled@example.gov", password: STRONG_PASSWORD } }),
+      req({
+        body: { email: "disabled@example.gov", password: STRONG_PASSWORD },
+      }),
     );
     expect(correct.status).toBe(401);
-    expect(correct.body).toEqual({ error: "Account is disabled", code: "USER_INACTIVE" });
+    expect(correct.body).toEqual({
+      error: "Account is disabled",
+      code: "USER_INACTIVE",
+    });
     expect(correct.setCookie).toBeUndefined();
 
     const wrong = await handlers.login(
-      req({ body: { email: "disabled@example.gov", password: "Wrong-Password-2026!" } }),
+      req({
+        body: {
+          email: "disabled@example.gov",
+          password: "Wrong-Password-2026!",
+        },
+      }),
     );
     expect(wrong.status).toBe(401);
     expect(wrong.body).toEqual({
@@ -300,10 +341,15 @@ describe("login handler", () => {
 
   it("applies same-origin, content-type, and JSON body guards without creating sessions", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
     const body = { email: "viewer@example.gov", password: STRONG_PASSWORD };
 
-    const nonJson = await handlers.login(req({ body, contentType: "text/plain" }));
+    const nonJson = await handlers.login(
+      req({ body, contentType: "text/plain" }),
+    );
     expect(nonJson.status).toBe(415);
     expect(nonJson.body).toEqual({
       error: "Content-Type must be application/json",
@@ -312,10 +358,17 @@ describe("login handler", () => {
 
     const invalidJson = await handlers.login(req({ bodyParseFailed: true }));
     expect(invalidJson.status).toBe(400);
-    expect(invalidJson.body).toEqual({ error: "Invalid JSON body", code: "INVALID_INPUT" });
+    expect(invalidJson.body).toEqual({
+      error: "Invalid JSON body",
+      code: "INVALID_INPUT",
+    });
 
     const crossOrigin = await handlers.login(
-      req({ body, origin: "https://evil.example", secFetchSite: "same-origin" }),
+      req({
+        body,
+        origin: "https://evil.example",
+        secFetchSite: "same-origin",
+      }),
     );
     expect(crossOrigin.status).toBe(403);
     expect(crossOrigin.body).toEqual({
@@ -329,7 +382,10 @@ describe("login handler", () => {
 
   it("fails closed with 403 when the stored role is unrecognized", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
     db.setRole("viewer@example.gov", "SUPERADMIN" as Role);
 
     const result = await handlers.login(
@@ -350,7 +406,10 @@ describe("login handler", () => {
 describe("logout handler", () => {
   it("revokes the session, clears the cookie with matching attributes, and returns 204", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
     const signedIn = await handlers.login(
       req({ body: { email: "viewer@example.gov", password: STRONG_PASSWORD } }),
     );
@@ -372,14 +431,25 @@ describe("logout handler", () => {
 
     const me = await handlers.me(req({ sessionToken: token }));
     expect(me.status).toBe(401);
-    expect(me.body).toEqual({ error: "Session revoked", code: "SESSION_REVOKED" });
+    expect(me.body).toEqual({
+      error: "Session revoked",
+      code: "SESSION_REVOKED",
+    });
   });
 
   it("is idempotent for missing, null, malformed, unknown, and already-revoked tokens", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
 
-    for (const sessionToken of [undefined, null, "bad", generateSessionToken()]) {
+    for (const sessionToken of [
+      undefined,
+      null,
+      "bad",
+      generateSessionToken(),
+    ]) {
       const result = await handlers.logout(req({ sessionToken }));
       expect(result.status).toBe(204);
       expect(result.body).toBeUndefined();
@@ -402,7 +472,10 @@ describe("logout handler", () => {
 
   it("rejects cross-site logout without revoking the existing session", async () => {
     const { handlers, db } = createAuthFixture();
-    await db.seedUser({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
     const login = await handlers.login(
       req({ body: { email: "viewer@example.gov", password: STRONG_PASSWORD } }),
     );
@@ -413,7 +486,10 @@ describe("logout handler", () => {
       req({ sessionToken: token, secFetchSite: "cross-site" }),
     );
     expect(crossSite.status).toBe(403);
-    expect(crossSite.body).toEqual({ error: "Cross-site request blocked", code: "FORBIDDEN" });
+    expect(crossSite.body).toEqual({
+      error: "Cross-site request blocked",
+      code: "FORBIDDEN",
+    });
     expect(crossSite.clearCookie).toBeUndefined();
 
     const mismatchedOrigin = await handlers.logout(
@@ -452,7 +528,9 @@ describe("me handler", () => {
     const { handlers } = createAuthFixture();
 
     const malformed = await handlers.me(req({ sessionToken: "not-a-token" }));
-    const unknown = await handlers.me(req({ sessionToken: generateSessionToken() }));
+    const unknown = await handlers.me(
+      req({ sessionToken: generateSessionToken() }),
+    );
 
     for (const result of [malformed, unknown]) {
       expect(result.status).toBe(401);
@@ -490,7 +568,12 @@ describe("me handler", () => {
     expect(result.clearCookie).toBeUndefined();
 
     const body = result.body as { user: Record<string, unknown> };
-    expect(Object.keys(body.user).sort()).toEqual(["email", "id", "isActive", "role"]);
+    expect(Object.keys(body.user).sort()).toEqual([
+      "email",
+      "id",
+      "isActive",
+      "role",
+    ]);
     const serialized = JSON.stringify(result.body);
     expect(serialized).not.toContain("passwordHash");
     expect(serialized).not.toContain("tokenHash");
@@ -507,15 +590,21 @@ describe("me handler", () => {
     if (!token) throw new Error("Expected signup cookie");
 
     const asViewer = await handlers.me(req({ sessionToken: token }));
-    expect((asViewer.body as { user: { role: string } }).user.role).toBe("VIEWER");
+    expect((asViewer.body as { user: { role: string } }).user.role).toBe(
+      "VIEWER",
+    );
 
     db.setRole("viewer@example.gov", "ADMIN");
     const asAdmin = await handlers.me(req({ sessionToken: token }));
-    expect((asAdmin.body as { user: { role: string } }).user.role).toBe("ADMIN");
+    expect((asAdmin.body as { user: { role: string } }).user.role).toBe(
+      "ADMIN",
+    );
 
     db.setRole("viewer@example.gov", "VIEWER");
     const backToViewer = await handlers.me(req({ sessionToken: token }));
-    expect((backToViewer.body as { user: { role: string } }).user.role).toBe("VIEWER");
+    expect((backToViewer.body as { user: { role: string } }).user.role).toBe(
+      "VIEWER",
+    );
   });
 
   it("rejects deactivated, revoked, invalid-role, and expired sessions with the right error code", async () => {
@@ -530,7 +619,10 @@ describe("me handler", () => {
     db.setActive("viewer@example.gov", false);
     const deactivated = await handlers.me(req({ sessionToken: token }));
     expect(deactivated.status).toBe(401);
-    expect(deactivated.body).toEqual({ error: "Account is disabled", code: "USER_INACTIVE" });
+    expect(deactivated.body).toEqual({
+      error: "Account is disabled",
+      code: "USER_INACTIVE",
+    });
     db.setActive("viewer@example.gov", true);
 
     db.setRole("viewer@example.gov", "SUPERADMIN" as Role);
@@ -549,7 +641,10 @@ describe("me handler", () => {
     fixture.advance(1);
     const expired = await handlers.me(req({ sessionToken: token }));
     expect(expired.status).toBe(401);
-    expect(expired.body).toEqual({ error: "Session expired", code: "SESSION_EXPIRED" });
+    expect(expired.body).toEqual({
+      error: "Session expired",
+      code: "SESSION_EXPIRED",
+    });
 
     const fresh = await handlers.login(
       req({ body: { email: "viewer@example.gov", password: STRONG_PASSWORD } }),
@@ -561,7 +656,10 @@ describe("me handler", () => {
     expect(logout.status).toBe(204);
     const revoked = await handlers.me(req({ sessionToken: freshToken }));
     expect(revoked.status).toBe(401);
-    expect(revoked.body).toEqual({ error: "Session revoked", code: "SESSION_REVOKED" });
+    expect(revoked.body).toEqual({
+      error: "Session revoked",
+      code: "SESSION_REVOKED",
+    });
   });
 });
 
@@ -587,15 +685,26 @@ describe("error mapping", () => {
     const handlers = createAuthHttpHandlers({ service: failingService });
 
     const results = [
-      await handlers.signup(req({ body: { email: "viewer@example.gov", password: STRONG_PASSWORD } })),
-      await handlers.login(req({ body: { email: "viewer@example.gov", password: STRONG_PASSWORD } })),
+      await handlers.signup(
+        req({
+          body: { email: "viewer@example.gov", password: STRONG_PASSWORD },
+        }),
+      ),
+      await handlers.login(
+        req({
+          body: { email: "viewer@example.gov", password: STRONG_PASSWORD },
+        }),
+      ),
       await handlers.logout(req({ sessionToken: generateSessionToken() })),
       await handlers.me(req({ sessionToken: generateSessionToken() })),
     ];
 
     for (const result of results) {
       expect(result.status).toBe(500);
-      expect(result.body).toEqual({ error: "Internal server error", code: "INTERNAL_ERROR" });
+      expect(result.body).toEqual({
+        error: "Internal server error",
+        code: "INTERNAL_ERROR",
+      });
       expect(JSON.stringify(result.body)).not.toContain("db exploded");
       expect(result.headers["Cache-Control"]).toBe("no-store");
       expect(result.setCookie).toBeUndefined();

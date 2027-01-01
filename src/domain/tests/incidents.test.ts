@@ -17,12 +17,7 @@ import {
   type IncidentDetail,
   type IncidentListFilters,
 } from "../incidents";
-import type {
-  Incident,
-  IncidentEvent,
-  Priority,
-  TriageStatus,
-} from "../types";
+import type { Incident, IncidentEvent, Priority, TriageStatus } from "../types";
 
 const BBOX_ERROR = "Invalid bbox. Use minLng,minLat,maxLng,maxLat";
 
@@ -110,7 +105,9 @@ describe("parseIncidentListParams", () => {
 
   it("trims and truncates q, and treats blank q as null", () => {
     const long = "a".repeat(150);
-    expect(parseIncidentListParams({ q: `  ${long}  ` }).q).toBe("a".repeat(100));
+    expect(parseIncidentListParams({ q: `  ${long}  ` }).q).toBe(
+      "a".repeat(100),
+    );
     expect(parseIncidentListParams({ q: "   " }).q).toBeNull();
     expect(parseIncidentListParams({ q: "" }).q).toBeNull();
   });
@@ -161,18 +158,20 @@ describe("buildIncidentListQuery & hasActiveFilters", () => {
       crew: "unassigned",
     };
     const query = buildIncidentListQuery(filters);
-    expect(parseIncidentListParams(new URLSearchParams(query))).toEqual(filters);
+    expect(parseIncidentListParams(new URLSearchParams(query))).toEqual(
+      filters,
+    );
   });
 
   it("detects active filters", () => {
     expect(hasActiveFilters(EMPTY_INCIDENT_FILTERS)).toBe(false);
     expect(hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, q: "x" })).toBe(true);
-    expect(
-      hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, status: "NEW" }),
-    ).toBe(true);
-    expect(
-      hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, priority: 1 }),
-    ).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, status: "NEW" })).toBe(
+      true,
+    );
+    expect(hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, priority: 1 })).toBe(
+      true,
+    );
     expect(
       hasActiveFilters({ ...EMPTY_INCIDENT_FILTERS, crew: "assigned" }),
     ).toBe(true);
@@ -294,7 +293,9 @@ describe("parseIncidentUpdateBody", () => {
 
   it("validates triageStatus strictly", () => {
     for (const bad of ["BOGUS", "new", null, 1]) {
-      expect(parseIncidentUpdateBody({ version: 1, triageStatus: bad })).toEqual({
+      expect(
+        parseIncidentUpdateBody({ version: 1, triageStatus: bad }),
+      ).toEqual({
         ok: false,
         error: "triageStatus must be one of NEW, TRIAGED, DISPATCHED, RESOLVED",
       });
@@ -353,9 +354,10 @@ describe("parseIncidentUpdateBody", () => {
       }).ok,
     ).toBe(true);
 
-    expect(
-      parseIncidentUpdateBody({ version: 1, assignedCrew: 123 }),
-    ).toEqual({ ok: false, error: "assignedCrew must be a string or null" });
+    expect(parseIncidentUpdateBody({ version: 1, assignedCrew: 123 })).toEqual({
+      ok: false,
+      error: "assignedCrew must be a string or null",
+    });
   });
 
   it("validates syncConflict as a boolean", () => {
@@ -408,9 +410,9 @@ describe("describeIncidentEvent", () => {
         payload: { serviceRequestId: "SR-1" },
       }),
     ).toBe("Incident created from case SR-1");
-    expect(
-      describeIncidentEvent({ eventType: "CREATED", payload: {} }),
-    ).toBe("Incident created");
+    expect(describeIncidentEvent({ eventType: "CREATED", payload: {} })).toBe(
+      "Incident created",
+    );
   });
 
   it("describes CASE_LINKED", () => {
@@ -481,12 +483,12 @@ describe("describeIncidentEvent", () => {
   });
 
   it("describes MERGE, SPLIT, and passes unknown types through", () => {
-    expect(
-      describeIncidentEvent({ eventType: "MERGE", payload: {} }),
-    ).toBe("Cases merged");
-    expect(
-      describeIncidentEvent({ eventType: "SPLIT", payload: {} }),
-    ).toBe("Incident split");
+    expect(describeIncidentEvent({ eventType: "MERGE", payload: {} })).toBe(
+      "Cases merged",
+    );
+    expect(describeIncidentEvent({ eventType: "SPLIT", payload: {} })).toBe(
+      "Incident split",
+    );
     expect(
       describeIncidentEvent({
         eventType: "CUSTOM_EVENT" as unknown as IncidentEvent["eventType"],

@@ -44,9 +44,10 @@ function makeCase(
 
 async function cleanup(): Promise<void> {
   await pool.query(`DELETE FROM incidents WHERE category = $1`, [CATEGORY]);
-  await pool.query(`DELETE FROM raw_311_cases WHERE service_request_id LIKE $1`, [
-    `${PREFIX}%`,
-  ]);
+  await pool.query(
+    `DELETE FROM raw_311_cases WHERE service_request_id LIKE $1`,
+    [`${PREFIX}%`],
+  );
 }
 
 async function seedIncident(
@@ -55,7 +56,8 @@ async function seedIncident(
 ): Promise<string> {
   await upsertRawCases([makeCase({ serviceRequestId, ...overrides })]);
   const result = await assignCaseToIncident(serviceRequestId);
-  if (!result) throw new Error(`Failed to seed incident for ${serviceRequestId}`);
+  if (!result)
+    throw new Error(`Failed to seed incident for ${serviceRequestId}`);
   return result.incidentId;
 }
 

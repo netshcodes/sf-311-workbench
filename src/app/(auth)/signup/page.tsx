@@ -21,8 +21,8 @@ export default async function SignupPage() {
         Create an account
       </h1>
       <p className="auth-subtitle">
-        New accounts start with read-only VIEWER access. An administrator can grant dispatch or
-        admin permissions.
+        New accounts start with read-only VIEWER access. An administrator can
+        grant dispatch or admin permissions.
       </p>
       <SignupForm />
       <p className="auth-switch">

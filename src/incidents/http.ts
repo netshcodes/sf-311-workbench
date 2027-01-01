@@ -46,7 +46,9 @@ export interface IncidentRepository {
   ): Promise<Incident>;
 }
 
-export type IncidentHandler = (req: IncidentApiRequest) => Promise<IncidentHttpResult>;
+export type IncidentHandler = (
+  req: IncidentApiRequest,
+) => Promise<IncidentHttpResult>;
 
 export interface IncidentHttpHandlers {
   list: IncidentHandler;
@@ -109,17 +111,25 @@ export function createIncidentHttpHandlers(deps: {
           const normalized = rawStatus.trim().toUpperCase();
           if (!isTriageStatus(normalized)) {
             return jsonResult(400, {
-              error: "Invalid status. Use NEW, TRIAGED, DISPATCHED, or RESOLVED",
+              error:
+                "Invalid status. Use NEW, TRIAGED, DISPATCHED, or RESOLVED",
               code: "INVALID_INPUT",
             });
           }
           status = normalized;
         }
 
-        const incidents = await repo.listIncidentsInBbox(bboxResult.bbox, {
+        const limit = 300;
+        const results = await repo.listIncidentsInBbox(bboxResult.bbox, {
           status,
+          limit: limit + 1,
         });
-        return jsonResult(200, { count: incidents.length, incidents });
+        const incidents = results.slice(0, limit);
+        return jsonResult(200, {
+          count: incidents.length,
+          incidents,
+          hasMore: results.length > limit,
+        });
       } catch (err) {
         return mapError(err);
       }
@@ -161,7 +171,10 @@ export function createIncidentHttpHandlers(deps: {
         }
         const parsed = parseIncidentUpdateBody(req.body);
         if (!parsed.ok) {
-          return jsonResult(400, { error: parsed.error, code: "INVALID_INPUT" });
+          return jsonResult(400, {
+            error: parsed.error,
+            code: "INVALID_INPUT",
+          });
         }
         // Actor is derived only from the verified live session; client-supplied
         // actor/role fields are never read and never reach the repo or audit log.

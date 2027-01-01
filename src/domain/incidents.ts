@@ -23,7 +23,10 @@ export const PRIORITY_LABELS: Readonly<Record<Priority, string>> = {
 const BBOX_ERROR = "Invalid bbox. Use minLng,minLat,maxLng,maxLat";
 
 export function isTriageStatus(value: unknown): value is TriageStatus {
-  return typeof value === "string" && (TRIAGE_STATUSES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (TRIAGE_STATUSES as readonly string[]).includes(value)
+  );
 }
 
 export function isPriority(value: unknown): value is Priority {
@@ -84,7 +87,9 @@ export function parseIncidentListParams(
   const q = qRaw === "" ? null : qRaw.slice(0, MAX_QUERY_LENGTH);
 
   const statusRaw = readParam(input, "status")?.trim().toUpperCase();
-  const status: TriageStatus | null = isTriageStatus(statusRaw) ? statusRaw : null;
+  const status: TriageStatus | null = isTriageStatus(statusRaw)
+    ? statusRaw
+    : null;
 
   const priorityRaw = readParam(input, "priority")?.trim() ?? "";
   const priority: Priority | null = /^[1-4]$/.test(priorityRaw)
@@ -102,7 +107,8 @@ export function buildIncidentListQuery(filters: IncidentListFilters): string {
   const params = new URLSearchParams();
   if (filters.q !== null && filters.q !== "") params.set("q", filters.q);
   if (filters.status !== null) params.set("status", filters.status);
-  if (filters.priority !== null) params.set("priority", String(filters.priority));
+  if (filters.priority !== null)
+    params.set("priority", String(filters.priority));
   if (filters.crew !== null) params.set("crew", filters.crew);
   const qs = params.toString();
   return qs === "" ? "" : `?${qs}`;
@@ -154,16 +160,21 @@ export interface IncidentUpdateRequest {
 }
 
 export type IncidentUpdateParseResult =
-  | { ok: true; value: IncidentUpdateRequest }
-  | { ok: false; error: string };
+  { ok: true; value: IncidentUpdateRequest } | { ok: false; error: string };
 
-export function parseIncidentUpdateBody(body: unknown): IncidentUpdateParseResult {
+export function parseIncidentUpdateBody(
+  body: unknown,
+): IncidentUpdateParseResult {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, error: "Request body must be a JSON object" };
   }
   const raw = body as Record<string, unknown>;
   const version = raw.version;
-  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+  if (
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1
+  ) {
     return {
       ok: false,
       error: "version (number) is required for optimistic locking",
@@ -186,7 +197,10 @@ export function parseIncidentUpdateBody(body: unknown): IncidentUpdateParseResul
   if (raw.priority !== undefined) {
     const priority = raw.priority;
     if (!isPriority(priority)) {
-      return { ok: false, error: "priority must be an integer between 1 and 4" };
+      return {
+        ok: false,
+        error: "priority must be an integer between 1 and 4",
+      };
     }
     patch.priority = priority;
   }
@@ -198,7 +212,10 @@ export function parseIncidentUpdateBody(body: unknown): IncidentUpdateParseResul
     } else if (typeof assignedCrew === "string") {
       const trimmed = assignedCrew.trim();
       if (Array.from(trimmed).length > MAX_CREW_LENGTH) {
-        return { ok: false, error: "assignedCrew must be 120 characters or fewer" };
+        return {
+          ok: false,
+          error: "assignedCrew must be 120 characters or fewer",
+        };
       }
       patch.assignedCrew = trimmed === "" ? null : trimmed;
     } else {
@@ -291,7 +308,9 @@ export function describeIncidentEvent(
       }
       if (typeof payload.syncConflict === "boolean") {
         parts.push(
-          payload.syncConflict ? "Sync conflict flagged" : "Sync conflict cleared",
+          payload.syncConflict
+            ? "Sync conflict flagged"
+            : "Sync conflict cleared",
         );
       }
       return parts.length > 0 ? parts.join(" · ") : "No field changes";

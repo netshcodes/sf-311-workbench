@@ -59,7 +59,9 @@ export interface SessionStore {
     userAgent: string | null;
     ipAddress: string | null;
   }): Promise<SessionRecord>;
-  findSessionWithUserByTokenHash(tokenHash: string): Promise<SessionWithUser | null>;
+  findSessionWithUserByTokenHash(
+    tokenHash: string,
+  ): Promise<SessionWithUser | null>;
   revokeSessionByTokenHash(tokenHash: string, now: Date): Promise<boolean>;
   revokeAllSessionsForUser(userId: string, now: Date): Promise<number>;
 }
@@ -68,7 +70,9 @@ export function isSessionActive(
   session: Pick<SessionRecord, "revokedAt" | "expiresAt">,
   now: Date = new Date(),
 ): boolean {
-  return session.revokedAt === null && session.expiresAt.getTime() > now.getTime();
+  return (
+    session.revokedAt === null && session.expiresAt.getTime() > now.getTime()
+  );
 }
 
 export function validateSessionRecord(
@@ -79,7 +83,8 @@ export function validateSessionRecord(
 
   const { session, user } = record;
   if (session.revokedAt !== null) return { ok: false, reason: "REVOKED" };
-  if (session.expiresAt.getTime() <= now.getTime()) return { ok: false, reason: "EXPIRED" };
+  if (session.expiresAt.getTime() <= now.getTime())
+    return { ok: false, reason: "EXPIRED" };
   if (!user.isActive) return { ok: false, reason: "USER_INACTIVE" };
   if (!isRole(user.role)) return { ok: false, reason: "INVALID" };
 
@@ -101,7 +106,9 @@ export interface SessionService {
     userId: string,
     meta?: { userAgent?: string | null; ipAddress?: string | null },
   ): Promise<{ token: string; sessionId: string; expiresAt: Date }>;
-  validateSessionToken(token: string | null | undefined): Promise<SessionValidationResult>;
+  validateSessionToken(
+    token: string | null | undefined,
+  ): Promise<SessionValidationResult>;
   revokeSession(token: string): Promise<boolean>;
   revokeAllSessionsForUser(userId: string): Promise<number>;
 }
@@ -137,12 +144,15 @@ export function createSessionService(deps: {
       if (typeof token !== "string" || !SESSION_TOKEN_PATTERN.test(token)) {
         return { ok: false, reason: "NOT_FOUND" };
       }
-      const record = await store.findSessionWithUserByTokenHash(hashSessionToken(token));
+      const record = await store.findSessionWithUserByTokenHash(
+        hashSessionToken(token),
+      );
       return validateSessionRecord(record, now());
     },
 
     async revokeSession(token) {
-      if (typeof token !== "string" || !SESSION_TOKEN_PATTERN.test(token)) return false;
+      if (typeof token !== "string" || !SESSION_TOKEN_PATTERN.test(token))
+        return false;
       return store.revokeSessionByTokenHash(hashSessionToken(token), now());
     },
 

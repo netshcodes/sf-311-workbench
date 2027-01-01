@@ -151,8 +151,7 @@ export class FakeAdminRepository implements AdminRepository, SessionStore {
       userId: input.userId,
       tokenHash: this.nextTokenHash(),
       createdAt,
-      expiresAt:
-        input.expiresAt ?? new Date(createdAt.getTime() + ONE_HOUR_MS),
+      expiresAt: input.expiresAt ?? new Date(createdAt.getTime() + ONE_HOUR_MS),
       revokedAt: input.revokedAt ?? null,
       userAgent: null,
       ipAddress: null,
@@ -196,7 +195,9 @@ export class FakeAdminRepository implements AdminRepository, SessionStore {
   }
 
   allSessionsOf(userId: string): SessionRecord[] {
-    return this.sessions.filter((row) => row.userId === userId).map(copySession);
+    return this.sessions
+      .filter((row) => row.userId === userId)
+      .map(copySession);
   }
 
   private nextTokenHash(): string {
@@ -207,11 +208,15 @@ export class FakeAdminRepository implements AdminRepository, SessionStore {
   private toRecord(user: AuthUser, now: Date): AdminUserRecord {
     const userSessions = this.sessions.filter((row) => row.userId === user.id);
     const activeSessionCount = userSessions.filter(
-      (row) => row.revokedAt === null && row.expiresAt.getTime() > now.getTime(),
+      (row) =>
+        row.revokedAt === null && row.expiresAt.getTime() > now.getTime(),
     ).length;
     let lastSessionAt: Date | null = null;
     for (const row of userSessions) {
-      if (lastSessionAt === null || row.createdAt.getTime() > lastSessionAt.getTime()) {
+      if (
+        lastSessionAt === null ||
+        row.createdAt.getTime() > lastSessionAt.getTime()
+      ) {
         lastSessionAt = row.createdAt;
       }
     }

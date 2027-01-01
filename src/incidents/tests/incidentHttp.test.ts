@@ -3,7 +3,7 @@ import { AuthError } from "../../auth/errors";
 import { toAuthErrorResult } from "../../auth/http";
 import type { Role, SessionUser } from "../../auth/types";
 import type { IncidentDetail } from "../../domain/incidents";
-import type { Incident, IncidentEvent } from "../../domain/types";
+import type { Incident } from "../../domain/types";
 import {
   ADMIN_USER,
   createIncidentFixture,
@@ -116,9 +116,7 @@ describe("incident API permissions", () => {
 
   it("get: returns 401 without a user and never calls the repo", async () => {
     const { repo, handlers } = fixtureWithIncident();
-    const res = await handlers.get(
-      incidentReq({ incidentId: INCIDENT_1 }),
-    );
+    const res = await handlers.get(incidentReq({ incidentId: INCIDENT_1 }));
     expect(res.status).toBe(401);
     expect(res.body).toEqual({
       error: "Authentication required",

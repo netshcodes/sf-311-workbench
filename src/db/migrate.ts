@@ -18,7 +18,9 @@ export async function runMigrations(db: Pool, dir?: string): Promise<string[]> {
      )`,
   );
 
-  const appliedRes = await db.query<{ name: string }>("SELECT name FROM schema_migrations");
+  const appliedRes = await db.query<{ name: string }>(
+    "SELECT name FROM schema_migrations",
+  );
   const applied = new Set(appliedRes.rows.map((row) => row.name));
 
   const entries = await readdir(migrationsDir);
@@ -35,13 +37,15 @@ export async function runMigrations(db: Pool, dir?: string): Promise<string[]> {
     try {
       await client.query("BEGIN");
       await client.query(sql);
-      await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [file]);
+      await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [
+        file,
+      ]);
       await client.query("COMMIT");
       newlyApplied.push(file);
     } catch (err) {
       await client.query("ROLLBACK");
       const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`Migration ${file} failed: ${message}`);
+      throw new Error(`Migration ${file} failed: ${message}`, { cause: err });
     } finally {
       client.release();
     }
@@ -74,7 +78,7 @@ function isCliEntry(): boolean {
 if (isCliEntry()) {
   runCli().catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`db:migrate failed: ${message}`);
+    console.error(`db:migrate failed: ${message}`, { cause: err });
     process.exitCode = 1;
   });
 }

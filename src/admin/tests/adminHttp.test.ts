@@ -17,11 +17,6 @@ import {
   type FakeAdminRepository,
 } from "./fakes";
 
-interface ErrorBody {
-  error: string;
-  code: string;
-}
-
 interface AdminUserViewShape {
   id: string;
   email: string;
@@ -91,9 +86,7 @@ const AUDIT_VIEW_KEYS = [
   "createdAt",
 ].sort();
 
-function expectNoStoreHeaders(res: {
-  headers: Record<string, string>;
-}): void {
+function expectNoStoreHeaders(res: { headers: Record<string, string> }): void {
   expect(res.headers["Cache-Control"]).toBe("no-store");
   expect(res.headers["X-Content-Type-Options"]).toBe("nosniff");
 }
@@ -481,27 +474,37 @@ describe("admin PATCH validation and role assignment", () => {
 
   it("rejects malformed or invalid bodies with exact 400 errors and no repo mutation", async () => {
     const { repo, handlers } = fixtureWithBase();
-    const cases: Array<{ overrides: Partial<AdminApiRequest>; error: string }> = [
-      {
-        overrides: { bodyParseFailed: true },
-        error: "Invalid JSON body",
-      },
-      { overrides: { body: null }, error: "Request body must be a JSON object" },
-      { overrides: { body: [] }, error: "Request body must be a JSON object" },
-      { overrides: { body: "x" }, error: "Request body must be a JSON object" },
-      {
-        overrides: { body: {} },
-        error: "At least one of role or isActive is required",
-      },
-      {
-        overrides: { body: { role: "SUPERADMIN" } },
-        error: "role must be one of VIEWER, DISPATCHER, ADMIN",
-      },
-      {
-        overrides: { body: { isActive: "false" } },
-        error: "isActive must be a boolean",
-      },
-    ];
+    const cases: Array<{ overrides: Partial<AdminApiRequest>; error: string }> =
+      [
+        {
+          overrides: { bodyParseFailed: true },
+          error: "Invalid JSON body",
+        },
+        {
+          overrides: { body: null },
+          error: "Request body must be a JSON object",
+        },
+        {
+          overrides: { body: [] },
+          error: "Request body must be a JSON object",
+        },
+        {
+          overrides: { body: "x" },
+          error: "Request body must be a JSON object",
+        },
+        {
+          overrides: { body: {} },
+          error: "At least one of role or isActive is required",
+        },
+        {
+          overrides: { body: { role: "SUPERADMIN" } },
+          error: "role must be one of VIEWER, DISPATCHER, ADMIN",
+        },
+        {
+          overrides: { body: { isActive: "false" } },
+          error: "isActive must be a boolean",
+        },
+      ];
 
     for (const testCase of cases) {
       const res = await handlers.updateAccess(
@@ -1004,9 +1007,9 @@ describe("admin revoke-all-sessions", () => {
       revokedCount: 0,
     });
     expect(repo.audit).toHaveLength(2);
-    expect(repo.audit.every((entry) => entry.action === "SESSIONS_REVOKED")).toBe(
-      true,
-    );
+    expect(
+      repo.audit.every((entry) => entry.action === "SESSIONS_REVOKED"),
+    ).toBe(true);
   });
 
   it("allows self-revocation for the last active admin and immediately invalidates the token", async () => {
@@ -1124,7 +1127,10 @@ describe("admin API CSRF and error mapping", () => {
 
     const allowed: Array<Partial<AdminApiRequest>> = [
       {},
-      { origin: "http://localhost:3000", expectedOrigin: "http://localhost:3000" },
+      {
+        origin: "http://localhost:3000",
+        expectedOrigin: "http://localhost:3000",
+      },
       {
         origin: "http://localhost:3000",
         expectedOrigin: "http://localhost:3000",
@@ -1164,9 +1170,7 @@ describe("admin API CSRF and error mapping", () => {
     const boomList = async (): Promise<never> => {
       throw new Error("db exploded: secret detail");
     };
-    const boomUpdate = async (
-      _input: AdminAccessMutation,
-    ): Promise<never> => {
+    const boomUpdate = async (_input: AdminAccessMutation): Promise<never> => {
       throw new Error("db exploded: secret detail");
     };
     const boomRevoke = async (): Promise<never> => {

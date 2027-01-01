@@ -1,5 +1,9 @@
 import { sessionStore } from "../db/sessions";
-import { createViewerUser, findUserByEmail, updateLastLogin } from "../db/users";
+import {
+  createViewerUser,
+  findUserByEmail,
+  updateLastLogin,
+} from "../db/users";
 import { createSessionService } from "./session";
 import { createAuthService } from "./service";
 

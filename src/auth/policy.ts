@@ -12,11 +12,18 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   VIEWER: ["incidents:read"],
   DISPATCHER: ["incidents:read", "incidents:update"],
-  ADMIN: ["incidents:read", "incidents:update", "admin:users:read", "admin:users:manage"],
+  ADMIN: [
+    "incidents:read",
+    "incidents:update",
+    "admin:users:read",
+    "admin:users:manage",
+  ],
 };
 
 export function isRole(value: unknown): value is Role {
-  return typeof value === "string" && (ROLES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" && (ROLES as readonly string[]).includes(value)
+  );
 }
 
 export function permissionsFor(role: Role): readonly Permission[] {
@@ -24,7 +31,10 @@ export function permissionsFor(role: Role): readonly Permission[] {
   return ROLE_PERMISSIONS[role];
 }
 
-export function can(role: Role | null | undefined, permission: Permission): boolean {
+export function can(
+  role: Role | null | undefined,
+  permission: Permission,
+): boolean {
   if (!isRole(role)) return false;
   if (typeof permission !== "string") return false;
   return ROLE_PERMISSIONS[role].some((allowed) => allowed === permission);

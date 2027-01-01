@@ -16,12 +16,18 @@ export function parseSeedAdminEnv(
   }
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
-    throw new AuthError("INVALID_EMAIL", "BOOTSTRAP_ADMIN_EMAIL is not a valid email address");
+    throw new AuthError(
+      "INVALID_EMAIL",
+      "BOOTSTRAP_ADMIN_EMAIL is not a valid email address",
+    );
   }
 
   const password = env.BOOTSTRAP_ADMIN_PASSWORD;
   if (password === undefined || password.trim() === "") {
-    throw new AuthError("INVALID_INPUT", "BOOTSTRAP_ADMIN_PASSWORD is required");
+    throw new AuthError(
+      "INVALID_INPUT",
+      "BOOTSTRAP_ADMIN_PASSWORD is required",
+    );
   }
   const strength = validatePasswordStrength(password);
   if (!strength.ok) {

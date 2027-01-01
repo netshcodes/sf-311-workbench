@@ -11,11 +11,15 @@ export default function AuthLayout({
       <div className="auth-layout">
         <div className="auth-frame">
           <header className="auth-masthead">
-            <span className="auth-eyebrow">SF 311 · Civic Incident Workbench</span>
+            <span className="auth-eyebrow">
+              SF 311 · Civic Incident Workbench
+            </span>
           </header>
           {children}
           <footer className="auth-footer">
-            An independent concept for the City of San Francisco · Not affiliated with the City &amp; County of San Francisco · Built with public data from DataSF
+            An independent concept for the City of San Francisco · Not
+            affiliated with the City &amp; County of San Francisco · Built with
+            public data from DataSF
           </footer>
         </div>
         <ProjectBriefing />

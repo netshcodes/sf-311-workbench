@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import WorkerStatus from "./WorkerStatus";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import { incidentDetailPath } from "@/auth/routes";
@@ -61,34 +62,73 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
     "map",
   );
 
+  const filterRef = useRef(statusFilter);
+  const viewportRequest = useRef<AbortController | null>(null);
+  const detailRequest = useRef<AbortController | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [queueError, setQueueError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [detailError, setDetailError] = useState(false);
+  const [clearConflict, setClearConflict] = useState(false);
+
   const fetchViewportIncidents = useCallback(async () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map?.getSource("incidents")) return;
+    viewportRequest.current?.abort();
+    const controller = new AbortController();
+    viewportRequest.current = controller;
     const b = map.getBounds();
-    const bbox = `${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}`;
-    const qs = new URLSearchParams({ bbox });
-    if (statusFilter !== "ALL") qs.set("status", statusFilter);
-
-    const res = await fetch(`/api/incidents?${qs.toString()}`, {
-      credentials: "same-origin",
+    const qs = new URLSearchParams({
+      bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(","),
     });
-    if (!res.ok) return;
-    const data = await res.json();
-    setIncidents(data.incidents ?? []);
-  }, [statusFilter]);
+    if (filterRef.current !== "ALL") qs.set("status", filterRef.current);
+    setLoading(true);
+    setQueueError(false);
+    try {
+      const res = await fetch("/api/incidents?" + qs, {
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!controller.signal.aborted) {
+        setIncidents(data.incidents);
+        setHasMore(data.hasMore);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setHasMore(false);
+        setQueueError(true);
+        setIncidents([]);
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   const loadDetail = useCallback(async (id: string) => {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
     setSelectedId(id);
+    setDetail(null);
+    setDetailError(false);
     setSaveError(null);
-    const res = await fetch(`/api/incidents/${id}`, {
-      credentials: "same-origin",
-    });
-    if (!res.ok) return;
-    const data: IncidentDetail = await res.json();
-    setDetail(data);
-    setEditStatus(data.incident.triageStatus);
-    setEditPriority(data.incident.priority);
-    setEditCrew(data.incident.assignedCrew ?? "");
+    setClearConflict(false);
+    try {
+      const res = await fetch("/api/incidents/" + id, {
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error();
+      const data: IncidentDetail = await res.json();
+      if (controller.signal.aborted) return;
+      if (data.incident.id !== id) throw new Error();
+      setDetail(data);
+      setEditStatus(data.incident.triageStatus);
+      setEditPriority(data.incident.priority);
+      setEditCrew(data.incident.assignedCrew ?? "");
+    } catch {
+      if (!controller.signal.aborted) setDetailError(true);
+    }
   }, []);
 
   // Initialize MapLibre once
@@ -113,6 +153,7 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
 
     map.on("load", async () => {
       await registerCivicIcons(map);
+      if (mapRef.current !== map) return;
 
       map.addSource("incidents", {
         type: "geojson",
@@ -145,7 +186,7 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
         if (!id) return;
 
         loadDetail(id);
-        setSelectedId(id);
+
         setMobileTab("inspector");
 
         if (feature.geometry.type === "Point") {
@@ -170,6 +211,8 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
 
     mapRef.current = map;
     return () => {
+      viewportRequest.current?.abort();
+      detailRequest.current?.abort();
       map.remove();
       mapRef.current = null;
     };
@@ -181,18 +224,22 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
     if (!map) return;
     const onMoveEnd = () => fetchViewportIncidents();
     map.on("moveend", onMoveEnd);
-    if (map.loaded()) fetchViewportIncidents();
+    filterRef.current = statusFilter;
+    void fetchViewportIncidents();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchViewportIncidents();
+    }, 60000);
     return () => {
+      clearInterval(timer);
       map.off("moveend", onMoveEnd);
     };
-  }, [fetchViewportIncidents]);
+  }, [fetchViewportIncidents, statusFilter]);
 
   // Push incidents into MapLibre GeoJSON source
   useEffect(() => {
     const map = mapRef.current;
     const source = map?.getSource("incidents") as
-      | maplibregl.GeoJSONSource
-      | undefined;
+      maplibregl.GeoJSONSource | undefined;
     if (!source) return;
 
     const now = Date.now();
@@ -228,7 +275,9 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
   }, [incidents]);
 
   async function handleSave() {
-    if (!detail || !canTriage) return;
+    if (!detail || !canTriage || saving || detail.incident.id !== selectedId)
+      return;
+    const selection = detailRequest.current;
     setSaving(true);
     setSaveError(null);
 
@@ -240,16 +289,21 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           version: detail.incident.version,
+          ...(clearConflict ? { syncConflict: false } : {}),
           triageStatus: editStatus,
           priority: editPriority,
           assignedCrew: editCrew.trim() || null,
         }),
       });
 
+      if (selection !== detailRequest.current) {
+        if (res.ok) void fetchViewportIncidents();
+        return;
+      }
       if (res.status === 409) {
-        await loadDetail(incidentId);
+        void loadDetail(incidentId);
         setSaveError(
-          "Version conflict: another operator updated this incident. Reloading...",
+          "This incident changed. Review the latest details before saving again.",
         );
         return;
       }
@@ -268,7 +322,8 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
 
       await Promise.all([loadDetail(incidentId), fetchViewportIncidents()]);
     } catch {
-      setSaveError("Network error. Failed to save changes.");
+      if (selection === detailRequest.current)
+        setSaveError("Network error. Failed to save changes.");
     } finally {
       setSaving(false);
     }
@@ -290,8 +345,12 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
       <aside className={`panel ${mobileTab === "queue" ? "mobile-open" : ""}`}>
         <div className="panel-header">
           <span>SF 311 Triage Queue</span>
-          <span className="badge">{incidents.length} in view</span>
+          <span className="badge">
+            {incidents.length}
+            {hasMore ? "+" : ""} in view
+          </span>
         </div>
+        <WorkerStatus />
         <div className="filters">
           {STATUSES.map((s) => (
             <button
@@ -304,6 +363,17 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
           ))}
         </div>
         <div className="scroll">
+          {queueError ? (
+            <button className="chip" onClick={fetchViewportIncidents}>
+              Queue unavailable · Retry
+            </button>
+          ) : (
+            !incidents.length && (
+              <p role="status">
+                {loading ? "Loading incidents…" : "No incidents in view"}
+              </p>
+            )
+          )}
           {incidents.map((inc) => {
             const breached =
               new Date(inc.slaDueAt).getTime() < Date.now() &&
@@ -329,6 +399,7 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
                     <span className="badge conflict">CONFLICT</span>
                   )}
                   <span>P{inc.priority}</span>
+                  <span>{inc.assignedCrew || "Unassigned"}</span>
                 </div>
               </button>
             );
@@ -350,8 +421,20 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
         <div className="scroll">
           {!detail ? (
             <p style={{ color: "#6b7280", fontSize: 13, padding: 8 }}>
-              Click any incident on the map or queue to inspect linked 311
-              tickets and dispatch a crew.
+              {selectedId ? (
+                detailError ? (
+                  <button
+                    className="chip"
+                    onClick={() => loadDetail(selectedId)}
+                  >
+                    Incident unavailable · Retry
+                  </button>
+                ) : (
+                  "Loading incident…"
+                )
+              ) : (
+                "Choose a report on the map or in the queue to inspect it."
+              )}
             </p>
           ) : (
             <>
@@ -367,6 +450,18 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
               {detail.incident.syncConflict && (
                 <div className="error-banner">
                   {detail.incident.conflictReason}
+                  {canTriage && (
+                    <label style={{ display: "block", marginTop: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={clearConflict}
+                        onChange={(event) =>
+                          setClearConflict(event.target.checked)
+                        }
+                      />{" "}
+                      Mark reviewed on save
+                    </label>
+                  )}
                 </div>
               )}
               {saveError && <div className="error-banner">{saveError}</div>}
@@ -492,7 +587,8 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
           className={mobileTab === "queue" ? "active" : ""}
           onClick={() => setMobileTab("queue")}
         >
-          Queue ({incidents.length})
+          Queue ({incidents.length}
+          {hasMore ? "+" : ""})
         </button>
         <button
           className={mobileTab === "inspector" ? "active" : ""}

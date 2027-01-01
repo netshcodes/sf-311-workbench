@@ -6,7 +6,10 @@ import { hashNewPassword } from "../password";
 import { parseSeedAdminEnv } from "../seed";
 
 async function main(): Promise<void> {
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const repoRoot = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../..",
+  );
   config({
     path: [path.join(repoRoot, ".env.local"), path.join(repoRoot, ".env")],
     quiet: true,

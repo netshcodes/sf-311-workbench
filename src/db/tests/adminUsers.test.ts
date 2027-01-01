@@ -105,7 +105,10 @@ describe("adminUsers repository — listAdminUsers", () => {
   it("computes active session counts and last session time without exposing passwordHash", async () => {
     const base = new Date();
     const withSessions = await seedUser({ label: "list-with", now: base });
-    const withoutSessions = await seedUser({ label: "list-without", now: base });
+    const withoutSessions = await seedUser({
+      label: "list-without",
+      now: base,
+    });
 
     const expiredCreated = new Date(base.getTime() - 2 * HOUR_MS);
     const expiredEnds = new Date(base.getTime() - 1 * HOUR_MS);
@@ -160,8 +163,16 @@ describe("adminUsers repository — updateUserAccess", () => {
     const t0 = new Date();
     const t1 = new Date(t0.getTime() + 1000);
     const t2 = new Date(t0.getTime() + 2000);
-    const actor = await seedUser({ label: "role-actor", role: "ADMIN", now: t0 });
-    const target = await seedUser({ label: "role-target", role: "VIEWER", now: t0 });
+    const actor = await seedUser({
+      label: "role-actor",
+      role: "ADMIN",
+      now: t0,
+    });
+    const target = await seedUser({
+      label: "role-target",
+      role: "VIEWER",
+      now: t0,
+    });
 
     const result = await updateUserAccess({
       targetUserId: target.id,
@@ -213,8 +224,16 @@ describe("adminUsers repository — updateUserAccess", () => {
     const t0 = new Date();
     const t1 = new Date(t0.getTime() + 1000);
     const t2 = new Date(t0.getTime() + 2000);
-    const actor = await seedUser({ label: "deact-actor", role: "ADMIN", now: t0 });
-    const target = await seedUser({ label: "deact-target", role: "VIEWER", now: t0 });
+    const actor = await seedUser({
+      label: "deact-actor",
+      role: "ADMIN",
+      now: t0,
+    });
+    const target = await seedUser({
+      label: "deact-target",
+      role: "VIEWER",
+      now: t0,
+    });
 
     const activeEnds = new Date(t0.getTime() + HOUR_MS);
     await addSession(target.id, { createdAt: t0, expiresAt: activeEnds });
@@ -361,7 +380,10 @@ describe("adminUsers repository — updateUserAccess", () => {
 
     // A is now the sole active admin in the database.
     const activeEnds = new Date(Date.now() + HOUR_MS);
-    await addSession(adminA.id, { createdAt: new Date(), expiresAt: activeEnds });
+    await addSession(adminA.id, {
+      createdAt: new Date(),
+      expiresAt: activeEnds,
+    });
     const auditsBefore = await auditRowsFor(adminA.email);
 
     for (const change of [{ role: "VIEWER" as Role }, { isActive: false }]) {

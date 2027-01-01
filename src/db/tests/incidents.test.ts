@@ -115,6 +115,16 @@ describe("Spatial-temporal clustering & conflict handling", () => {
     const r2 = await assignCaseToIncident(`${TEST_PREFIX}5`);
 
     expect(r2?.conflictFlagged).toBe(true);
+    await expect(
+      updateIncident(r1!.incidentId, 2, { priority: 1 }, "test"),
+    ).rejects.toThrow(OptimisticLockError);
+    const cleared = await updateIncident(
+      r1!.incidentId,
+      3,
+      { syncConflict: false },
+      "test",
+    );
+    expect(cleared.conflictReason).toBeNull();
   });
 
   it("rejects stale version updates with OptimisticLockError", async () => {
@@ -136,5 +146,44 @@ describe("Spatial-temporal clustering & conflict handling", () => {
         "operator:b",
       ),
     ).rejects.toThrow(OptimisticLockError);
+  });
+});
+
+describe("Historical clustering and worker progress", () => {
+  it.each([49, -49, 48, -48])(
+    "applies the 48 hour window for a %i hour difference",
+    async (hours) => {
+      const first = new Date("2020-02-01T00:00:00Z");
+      const second = new Date(first.getTime() + hours * 3600000);
+      const ids = ["TEST_CASE_WINDOW1", "TEST_CASE_WINDOW2"];
+      await upsertRawCases([
+        makeCase({ serviceRequestId: ids[0], requestedAt: first }),
+        makeCase({ serviceRequestId: ids[1], requestedAt: second }),
+      ]);
+      const a = await assignCaseToIncident(ids[0]);
+      const b = await assignCaseToIncident(ids[1]);
+      expect(b?.incidentId === a?.incidentId).toBe(Math.abs(hours) <= 48);
+      if (Math.abs(hours) <= 48)
+        await expect(
+          updateIncident(a!.incidentId, 1, { priority: 1 }, "test"),
+        ).rejects.toThrow(OptimisticLockError);
+    },
+  );
+  it("clears pending work only until a change arrives", async () => {
+    const row = makeCase({ serviceRequestId: "TEST_CASE_PENDING" });
+    const pending = async () =>
+      (
+        await pool.query(
+          "SELECT pending_since IS NOT NULL AS pending FROM raw_311_cases WHERE service_request_id=$1",
+          [row.serviceRequestId],
+        )
+      ).rows[0].pending;
+    await upsertRawCases([row]);
+    expect(await pending()).toBe(true);
+    await assignCaseToIncident(row.serviceRequestId);
+    await upsertRawCases([row]);
+    expect(await pending()).toBe(false);
+    await upsertRawCases([{ ...row, cityStatus: "Closed" }]);
+    expect(await pending()).toBe(true);
   });
 });

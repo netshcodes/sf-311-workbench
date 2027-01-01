@@ -12,7 +12,9 @@ import { createAuthFixture } from "./fakes";
 
 const STRONG_PASSWORD = "Civic-Triage-2026!";
 
-async function captureAuthError(fn: () => Promise<unknown>): Promise<AuthError> {
+async function captureAuthError(
+  fn: () => Promise<unknown>,
+): Promise<AuthError> {
   try {
     await fn();
   } catch (err) {
@@ -41,7 +43,12 @@ describe("authService.signup", () => {
       role: "VIEWER",
       isActive: true,
     });
-    expect(Object.keys(issued.user).sort()).toEqual(["email", "id", "isActive", "role"]);
+    expect(Object.keys(issued.user).sort()).toEqual([
+      "email",
+      "id",
+      "isActive",
+      "role",
+    ]);
 
     const stored = db.getUser("new.user@sfgov.org");
     expect(stored?.role).toBe("VIEWER");
@@ -59,13 +66,18 @@ describe("authService.signup", () => {
   it("hashes the password with scrypt and never stores the plaintext", async () => {
     const { db, authService } = createAuthFixture();
 
-    await authService.signup({ email: "viewer@example.gov", password: STRONG_PASSWORD });
+    await authService.signup({
+      email: "viewer@example.gov",
+      password: STRONG_PASSWORD,
+    });
 
     const stored = db.getUser("viewer@example.gov");
     if (!stored) throw new Error("Expected stored user");
     expect(stored.passwordHash.startsWith("scrypt$16384$8$1$")).toBe(true);
     expect(stored.passwordHash).not.toBe(STRONG_PASSWORD);
-    expect(await verifyPassword(STRONG_PASSWORD, stored.passwordHash)).toBe(true);
+    expect(await verifyPassword(STRONG_PASSWORD, stored.passwordHash)).toBe(
+      true,
+    );
   });
 
   it("creates a session bound to the new user with only the token hash stored", async () => {
@@ -84,7 +96,9 @@ describe("authService.signup", () => {
     expect(session.tokenHash).toBe(hashSessionToken(issued.token));
     expect(session.tokenHash).not.toBe(issued.token);
     expect(issued.expiresAt.getTime()).toBe(start.getTime() + SESSION_TTL_MS);
-    expect(session.expiresAt.getTime()).toBe(start.getTime() + 8 * 60 * 60 * 1000);
+    expect(session.expiresAt.getTime()).toBe(
+      start.getTime() + 8 * 60 * 60 * 1000,
+    );
   });
 
   it("writes exactly one SIGNUP audit entry", async () => {
@@ -160,7 +174,9 @@ describe("authService.signup", () => {
 
     expect(err.code).toBe("WEAK_PASSWORD");
     expect(err.status).toBe(400);
-    expect(err.message).toContain("Password does not meet strength requirements");
+    expect(err.message).toContain(
+      "Password does not meet strength requirements",
+    );
     expect(err.message).toContain("must be at least 12 characters");
     expect(err.message).not.toContain("short");
     expect(db.users.size).toBe(0);
@@ -168,10 +184,16 @@ describe("authService.signup", () => {
 
   it("rejects a duplicate email case-insensitively with EMAIL_TAKEN", async () => {
     const { db, authService } = createAuthFixture();
-    await authService.signup({ email: "new.user@sfgov.org", password: STRONG_PASSWORD });
+    await authService.signup({
+      email: "new.user@sfgov.org",
+      password: STRONG_PASSWORD,
+    });
 
     const err = await captureAuthError(() =>
-      authService.signup({ email: "NEW.USER@sfgov.org", password: STRONG_PASSWORD }),
+      authService.signup({
+        email: "NEW.USER@sfgov.org",
+        password: STRONG_PASSWORD,
+      }),
     );
 
     expect(err.code).toBe("EMAIL_TAKEN");
@@ -213,7 +235,9 @@ describe("authService.login", () => {
     expect(db.updateLastLoginCalls).toHaveLength(1);
     expect(db.updateLastLoginCalls[0].userId).toBe(seeded.id);
     expect(db.updateLastLoginCalls[0].at.getTime()).toBe(loginTime.getTime());
-    expect(db.getUser("dispatch@sfgov.org")?.lastLoginAt?.getTime()).toBe(loginTime.getTime());
+    expect(db.getUser("dispatch@sfgov.org")?.lastLoginAt?.getTime()).toBe(
+      loginTime.getTime(),
+    );
   });
 
   it("returns an identical INVALID_CREDENTIALS error for unknown email and wrong password", async () => {
@@ -221,10 +245,16 @@ describe("authService.login", () => {
     await db.seedUser({ email: "viewer@sfgov.org", password: STRONG_PASSWORD });
 
     const wrongPassword = await captureAuthError(() =>
-      authService.login({ email: "viewer@sfgov.org", password: "Wrong-Password-2026!" }),
+      authService.login({
+        email: "viewer@sfgov.org",
+        password: "Wrong-Password-2026!",
+      }),
     );
     const unknownEmail = await captureAuthError(() =>
-      authService.login({ email: "missing@sfgov.org", password: "Wrong-Password-2026!" }),
+      authService.login({
+        email: "missing@sfgov.org",
+        password: "Wrong-Password-2026!",
+      }),
     );
 
     for (const err of [wrongPassword, unknownEmail]) {
@@ -246,14 +276,20 @@ describe("authService.login", () => {
     });
 
     const correctPassword = await captureAuthError(() =>
-      authService.login({ email: "disabled@sfgov.org", password: STRONG_PASSWORD }),
+      authService.login({
+        email: "disabled@sfgov.org",
+        password: STRONG_PASSWORD,
+      }),
     );
     expect(correctPassword.code).toBe("USER_INACTIVE");
     expect(correctPassword.status).toBe(401);
     expect(correctPassword.message).toBe("Account is disabled");
 
     const wrongPassword = await captureAuthError(() =>
-      authService.login({ email: "disabled@sfgov.org", password: "Wrong-Password-2026!" }),
+      authService.login({
+        email: "disabled@sfgov.org",
+        password: "Wrong-Password-2026!",
+      }),
     );
     expect(wrongPassword.code).toBe("INVALID_CREDENTIALS");
     expect(wrongPassword.status).toBe(401);
@@ -287,7 +323,10 @@ describe("authService.login", () => {
     const tooLongPassword = "Aa1!".repeat(33);
     expect(Array.from(tooLongPassword).length).toBe(132);
     const tooLong = await captureAuthError(() =>
-      authService.login({ email: "viewer@sfgov.org", password: tooLongPassword }),
+      authService.login({
+        email: "viewer@sfgov.org",
+        password: tooLongPassword,
+      }),
     );
     expect(tooLong.code).toBe("INVALID_CREDENTIALS");
     expect(tooLong.status).toBe(401);
@@ -298,7 +337,10 @@ describe("authService.login", () => {
 
   it("normalizes the email on login", async () => {
     const { db, authService } = createAuthFixture();
-    await db.seedUser({ email: "Mixed.Case@SFGov.org", password: STRONG_PASSWORD });
+    await db.seedUser({
+      email: "Mixed.Case@SFGov.org",
+      password: STRONG_PASSWORD,
+    });
 
     const issued = await authService.login({
       email: "  MIXED.CASE@sfgov.org ",
@@ -314,7 +356,10 @@ describe("authService.login", () => {
     db.setRole("viewer@sfgov.org", "SUPERADMIN" as Role);
 
     const err = await captureAuthError(() =>
-      authService.login({ email: "viewer@sfgov.org", password: STRONG_PASSWORD }),
+      authService.login({
+        email: "viewer@sfgov.org",
+        password: STRONG_PASSWORD,
+      }),
     );
 
     expect(err.code).toBe("FORBIDDEN");
@@ -351,12 +396,18 @@ describe("authService.logout / resolveSession / resolveUser", () => {
     const fixture = createAuthFixture();
     const { db, authService } = fixture;
 
-    expect(await authService.resolveSession(null)).toEqual({ ok: false, reason: "MISSING" });
+    expect(await authService.resolveSession(null)).toEqual({
+      ok: false,
+      reason: "MISSING",
+    });
     expect(await authService.resolveSession(undefined)).toEqual({
       ok: false,
       reason: "MISSING",
     });
-    expect(await authService.resolveSession("")).toEqual({ ok: false, reason: "MISSING" });
+    expect(await authService.resolveSession("")).toEqual({
+      ok: false,
+      reason: "MISSING",
+    });
 
     const unknown = generateSessionToken();
     expect(await authService.resolveSession(unknown)).toEqual({

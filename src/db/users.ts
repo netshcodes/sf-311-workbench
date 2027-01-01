@@ -63,7 +63,9 @@ function mapAuthUserRow(row: AuthUserRow): AuthUser {
   };
 }
 
-export async function findUserByEmail(email: string): Promise<UserRecord | null> {
+export async function findUserByEmail(
+  email: string,
+): Promise<UserRecord | null> {
   const normalized = normalizeEmail(email);
   const res = await pool.query<UserRow>(
     `SELECT ${USER_COLUMNS} FROM users WHERE LOWER(email) = $1 LIMIT 1`,
@@ -111,7 +113,9 @@ export interface CreateViewerUserInput {
 }
 
 /** Signup-only: creates an active VIEWER and a SIGNUP audit row in one transaction. No role param exists. */
-export async function createViewerUser(input: CreateViewerUserInput): Promise<AuthUser> {
+export async function createViewerUser(
+  input: CreateViewerUserInput,
+): Promise<AuthUser> {
   const email = normalizeEmail(input.email);
   const now = input.now ?? new Date();
   const client = await pool.connect();
@@ -166,7 +170,10 @@ export async function listUsers(): Promise<AuthUser[]> {
   return res.rows.map(mapAuthUserRow);
 }
 
-export async function updateLastLogin(userId: string, at: Date = new Date()): Promise<void> {
+export async function updateLastLogin(
+  userId: string,
+  at: Date = new Date(),
+): Promise<void> {
   await pool.query(
     `UPDATE users SET last_login_at = $2, updated_at = NOW() WHERE id = $1`,
     [userId, at],

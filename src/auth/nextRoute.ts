@@ -55,7 +55,11 @@ export function toNextResponse(result: AuthHttpResult): NextResponse {
   }
 
   if (result.setCookie) {
-    res.cookies.set(result.setCookie.name, result.setCookie.value, result.setCookie.options);
+    res.cookies.set(
+      result.setCookie.name,
+      result.setCookie.value,
+      result.setCookie.options,
+    );
   }
   if (result.clearCookie) {
     res.cookies.set(

@@ -89,7 +89,10 @@ export async function findSessionWithUserByTokenHash(
   };
 }
 
-export async function revokeSessionByTokenHash(tokenHash: string, now: Date): Promise<boolean> {
+export async function revokeSessionByTokenHash(
+  tokenHash: string,
+  now: Date,
+): Promise<boolean> {
   const res = await pool.query(
     `UPDATE sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id`,
     [tokenHash, now],

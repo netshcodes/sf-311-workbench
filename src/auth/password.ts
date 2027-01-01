@@ -19,8 +19,7 @@ const INTEGER_PATTERN = /^\d+$/;
 const SCRYPT_MAXMEM_FLOOR = 64 * 1024 * 1024;
 
 export type PasswordStrengthResult =
-  | { ok: true }
-  | { ok: false; reasons: string[] };
+  { ok: true } | { ok: false; reasons: string[] };
 
 export interface ParsedPasswordHash {
   n: number;
@@ -30,7 +29,9 @@ export interface ParsedPasswordHash {
   hash: Buffer;
 }
 
-export function validatePasswordStrength(password: string): PasswordStrengthResult {
+export function validatePasswordStrength(
+  password: string,
+): PasswordStrengthResult {
   if (typeof password !== "string") {
     return { ok: false, reasons: ["must be a string"] };
   }
@@ -38,8 +39,10 @@ export function validatePasswordStrength(password: string): PasswordStrengthResu
   const reasons: string[] = [];
   const length = Array.from(password).length;
 
-  if (length < PASSWORD_MIN_LENGTH) reasons.push("must be at least 12 characters");
-  if (length > PASSWORD_MAX_LENGTH) reasons.push("must be at most 128 characters");
+  if (length < PASSWORD_MIN_LENGTH)
+    reasons.push("must be at least 12 characters");
+  if (length > PASSWORD_MAX_LENGTH)
+    reasons.push("must be at most 128 characters");
   if (!/[a-z]/.test(password)) reasons.push("must include a lowercase letter");
   if (!/[A-Z]/.test(password)) reasons.push("must include an uppercase letter");
   if (!/[0-9]/.test(password)) reasons.push("must include a digit");
@@ -103,7 +106,11 @@ export function parsePasswordHash(encoded: string): ParsedPasswordHash | null {
 
   const [scheme, rawN, rawR, rawP, rawSalt, rawHash] = parts;
   if (scheme !== "scrypt") return null;
-  if (!INTEGER_PATTERN.test(rawN) || !INTEGER_PATTERN.test(rawR) || !INTEGER_PATTERN.test(rawP)) {
+  if (
+    !INTEGER_PATTERN.test(rawN) ||
+    !INTEGER_PATTERN.test(rawR) ||
+    !INTEGER_PATTERN.test(rawP)
+  ) {
     return null;
   }
 
@@ -111,7 +118,8 @@ export function parsePasswordHash(encoded: string): ParsedPasswordHash | null {
   const r = Number(rawR);
   const p = Number(rawP);
 
-  if (!Number.isSafeInteger(n) || n < 1024 || n > 65536 || (n & (n - 1)) !== 0) return null;
+  if (!Number.isSafeInteger(n) || n < 1024 || n > 65536 || (n & (n - 1)) !== 0)
+    return null;
   if (!Number.isSafeInteger(r) || r < 1 || r > 16) return null;
   if (!Number.isSafeInteger(p) || p < 1 || p > 4) return null;
 
@@ -125,18 +133,26 @@ export function parsePasswordHash(encoded: string): ParsedPasswordHash | null {
 }
 
 /** Returns false (never throws) for wrong password or malformed/untrusted encoded hash. */
-export async function verifyPassword(password: string, encodedHash: string): Promise<boolean> {
+export async function verifyPassword(
+  password: string,
+  encodedHash: string,
+): Promise<boolean> {
   try {
     if (typeof password !== "string") return false;
     const parsed = parsePasswordHash(encodedHash);
     if (!parsed) return false;
 
-    const derived = await scryptAsync(password, parsed.salt, parsed.hash.length, {
-      N: parsed.n,
-      r: parsed.r,
-      p: parsed.p,
-      maxmem: Math.max(SCRYPT_MAXMEM_FLOOR, 256 * parsed.n * parsed.r),
-    });
+    const derived = await scryptAsync(
+      password,
+      parsed.salt,
+      parsed.hash.length,
+      {
+        N: parsed.n,
+        r: parsed.r,
+        p: parsed.p,
+        maxmem: Math.max(SCRYPT_MAXMEM_FLOOR, 256 * parsed.n * parsed.r),
+      },
+    );
 
     if (derived.length !== parsed.hash.length) return false;
     return timingSafeEqual(derived, parsed.hash);

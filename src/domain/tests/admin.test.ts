@@ -258,12 +258,12 @@ describe("parseAdminUserPatchBody", () => {
   });
 
   it("validates role before isActive", () => {
-    expect(
-      parseAdminUserPatchBody({ role: "BOGUS", isActive: "yes" }),
-    ).toEqual({
-      ok: false,
-      error: "role must be one of VIEWER, DISPATCHER, ADMIN",
-    });
+    expect(parseAdminUserPatchBody({ role: "BOGUS", isActive: "yes" })).toEqual(
+      {
+        ok: false,
+        error: "role must be one of VIEWER, DISPATCHER, ADMIN",
+      },
+    );
   });
 });
 
@@ -299,9 +299,9 @@ describe("requiresDemotionConfirmation", () => {
     expect(
       requiresDemotionConfirmation("SUPERADMIN" as Role, "VIEWER" as Role),
     ).toBe(false);
-    expect(
-      requiresDemotionConfirmation("ADMIN", "SUPERADMIN" as Role),
-    ).toBe(false);
+    expect(requiresDemotionConfirmation("ADMIN", "SUPERADMIN" as Role)).toBe(
+      false,
+    );
   });
 });
 
@@ -440,8 +440,12 @@ describe("audit descriptions", () => {
     expect(describeRoleAuditAction("SIGNUP")).toBe("Signed up");
     expect(describeRoleAuditAction("ROLE_CHANGED")).toBe("Role changed");
     expect(describeRoleAuditAction("USER_ACTIVATED")).toBe("User activated");
-    expect(describeRoleAuditAction("USER_DEACTIVATED")).toBe("User deactivated");
-    expect(describeRoleAuditAction("SESSIONS_REVOKED")).toBe("Sessions revoked");
+    expect(describeRoleAuditAction("USER_DEACTIVATED")).toBe(
+      "User deactivated",
+    );
+    expect(describeRoleAuditAction("SESSIONS_REVOKED")).toBe(
+      "Sessions revoked",
+    );
     expect(
       describeRoleAuditAction("UNKNOWN_ACTION" as RoleAuditEntry["action"]),
     ).toBe("UNKNOWN_ACTION");

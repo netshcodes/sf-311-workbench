@@ -127,7 +127,9 @@ const ME_FAILURE_BODIES: Readonly<
   USER_INACTIVE: { error: "Account is disabled", code: "USER_INACTIVE" },
 };
 
-export function createAuthHttpHandlers(deps: { service: AuthService }): AuthHttpHandlers {
+export function createAuthHttpHandlers(deps: {
+  service: AuthService;
+}): AuthHttpHandlers {
   const { service } = deps;
 
   return {
@@ -140,12 +142,18 @@ export function createAuthHttpHandlers(deps: { service: AuthService }): AuthHttp
       if (!isJsonContentType(req.contentType)) {
         return {
           status: 415,
-          body: { error: "Content-Type must be application/json", code: "INVALID_INPUT" },
+          body: {
+            error: "Content-Type must be application/json",
+            code: "INVALID_INPUT",
+          },
           headers: noStoreHeaders(),
         };
       }
       if (req.bodyParseFailed) {
-        return jsonResult(400, { error: "Invalid JSON body", code: "INVALID_INPUT" });
+        return jsonResult(400, {
+          error: "Invalid JSON body",
+          code: "INVALID_INPUT",
+        });
       }
       try {
         const issued = await service.signup(req.body, {
@@ -172,12 +180,18 @@ export function createAuthHttpHandlers(deps: { service: AuthService }): AuthHttp
       if (!isJsonContentType(req.contentType)) {
         return {
           status: 415,
-          body: { error: "Content-Type must be application/json", code: "INVALID_INPUT" },
+          body: {
+            error: "Content-Type must be application/json",
+            code: "INVALID_INPUT",
+          },
           headers: noStoreHeaders(),
         };
       }
       if (req.bodyParseFailed) {
-        return jsonResult(400, { error: "Invalid JSON body", code: "INVALID_INPUT" });
+        return jsonResult(400, {
+          error: "Invalid JSON body",
+          code: "INVALID_INPUT",
+        });
       }
       try {
         const issued = await service.login(req.body, {

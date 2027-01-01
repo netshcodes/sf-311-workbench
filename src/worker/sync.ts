@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { pool } from "../db/client";
 import { getWatermark, updateWatermark, upsertRawCases } from "../db/rawCases";
 import type { Raw311Case } from "../domain/types";
 
@@ -26,19 +25,29 @@ interface Soda311Row {
   [key: string]: unknown;
 }
 
-async function fetchBatch(since: Date, offset: number): Promise<Soda311Row[]> {
-  const sodaTs = since.toISOString().replace("Z", "").split(".")[0];
+async function fetchBatch(
+  since: Date,
+  afterId: string | null,
+): Promise<Soda311Row[]> {
+  const sodaTs = new Date(since.getTime() - since.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, -1);
+  const condition =
+    afterId === null
+      ? `updated_datetime >= '${sodaTs}'`
+      : `(updated_datetime > '${sodaTs}' OR (updated_datetime = '${sodaTs}' AND service_request_id::text > '${afterId.replaceAll("'", "''")}'))`;
   const query = `
     SELECT service_request_id, requested_datetime, updated_datetime, closed_date,
            status_description, agency_responsible, service_name, service_subtype,
            address, supervisor_district, point
-    WHERE updated_datetime >= '${sodaTs}'
-    ORDER BY updated_datetime ASC, service_request_id ASC
-    LIMIT ${PAGE_SIZE} OFFSET ${offset}
+    WHERE ${condition}
+    ORDER BY updated_datetime ASC, service_request_id::text ASC
+    LIMIT ${PAGE_SIZE}
   `;
 
   const res = await fetch(SODA_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(60000),
     headers: {
       "Content-Type": "application/json",
       "X-App-Token": process.env.DATASF_APP_TOKEN ?? "",
@@ -47,9 +56,11 @@ async function fetchBatch(since: Date, offset: number): Promise<Soda311Row[]> {
   });
 
   if (!res.ok) {
-    throw new Error(`DataSF API ${res.status}: ${await res.text()}`);
+    throw new Error(`DataSF API ${res.status}`);
   }
-  return (await res.json()) as Soda311Row[];
+  const rows: unknown = await res.json();
+  if (!Array.isArray(rows)) throw new Error("Unexpected DataSF response");
+  return rows;
 }
 
 function mapRow(r: Soda311Row): Raw311Case | null {
@@ -81,19 +92,27 @@ function mapRow(r: Soda311Row): Raw311Case | null {
     rawPayload: r,
   };
 }
-async function runSync() {
+export async function runSync(heartbeat: () => Promise<void>) {
   const startCursor = await getWatermark(DATASET_ID);
-  console.log(`Starting sync from watermark: ${startCursor.toISOString()}`);
 
-  let offset = 0;
+  let afterId: string | null = null;
   let totalUpserted = 0;
   let maxUpdatedAt = startCursor;
 
   while (true) {
-    const rows = await fetchBatch(startCursor, offset);
+    await heartbeat();
+    const rows = await fetchBatch(maxUpdatedAt, afterId);
     if (rows.length === 0) break;
 
     const mapped = rows.map(mapRow).filter((c): c is Raw311Case => c !== null);
+    if (mapped.length !== rows.length)
+      throw new Error("DataSF row missing required fields");
+    const last = mapped[mapped.length - 1];
+    if (
+      afterId === last.serviceRequestId &&
+      maxUpdatedAt.getTime() === last.updatedAt.getTime()
+    )
+      throw new Error("DataSF cursor did not advance");
     const ids = await upsertRawCases(mapped);
     totalUpserted += ids.length;
 
@@ -103,19 +122,16 @@ async function runSync() {
 
     await updateWatermark(DATASET_ID, maxUpdatedAt);
     console.log(
-      `Batch committed: +${ids.length} (total: ${totalUpserted}, watermark: ${maxUpdatedAt.toISOString()})`,
+      JSON.stringify({
+        at: new Date(),
+        job: "sync",
+        event: "batch",
+        rows: ids.length,
+        watermark: maxUpdatedAt,
+      }),
     );
-
     if (rows.length < PAGE_SIZE) break;
-    offset += PAGE_SIZE;
+    afterId = last.serviceRequestId;
   }
-
-  console.log(`Sync complete. Total upserted: ${totalUpserted}`);
+  return { totalUpserted, watermark: maxUpdatedAt };
 }
-
-runSync()
-  .catch((err) => {
-    console.error("Sync failed:", err);
-    process.exitCode = 1;
-  })
-  .finally(() => pool.end());

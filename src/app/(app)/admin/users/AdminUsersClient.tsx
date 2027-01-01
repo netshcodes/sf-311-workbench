@@ -53,11 +53,7 @@ export default function AdminUsersClient(props: {
   const [filters, setFilters] = useState<AdminUserFilters>(
     EMPTY_ADMIN_USER_FILTERS,
   );
-  const [roleDrafts, setRoleDrafts] = useState<Record<string, Role>>(() =>
-    Object.fromEntries(
-      initialUsers.map((u) => [u.id, u.role] as [string, Role]),
-    ),
-  );
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, Role>>({});
   const [pending, setPending] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [rowError, setRowError] = useState<RowErrorState | null>(null);
@@ -100,11 +96,6 @@ export default function AdminUsersClient(props: {
       const nextAudit = Array.isArray(data.audit) ? data.audit : [];
       setUsers(nextUsers);
       setAudit(nextAudit);
-      setRoleDrafts(
-        Object.fromEntries(
-          nextUsers.map((u) => [u.id, u.role] as [string, Role]),
-        ),
-      );
       setLastRefreshedAt(new Date().toLocaleTimeString());
       if (!silent) setBannerError(null);
     } catch {
@@ -149,12 +140,15 @@ export default function AdminUsersClient(props: {
     setNotice(null);
     setConfirm(null);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify(body),
-      });
+      const res = await fetch(
+        `/api/admin/users/${encodeURIComponent(userId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(body),
+        },
+      );
       let data: AdminUsersResponse | null = null;
       try {
         data = (await res.json()) as AdminUsersResponse;
@@ -201,9 +195,12 @@ export default function AdminUsersClient(props: {
           return;
         }
       }
-      setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? updatedUser : u)),
-      );
+      setUsers((prev) => prev.map((u) => (u.id === userId ? updatedUser : u)));
+      setRoleDrafts((prev) => {
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
       setNotice(successNotice);
       setPending(null);
       await refresh({ silent: true });
@@ -301,9 +298,7 @@ export default function AdminUsersClient(props: {
           <dt>Admins</dt>
           <dd>
             {summary.admins}{" "}
-            <span className="detail-note">
-              ({summary.activeAdmins} active)
-            </span>
+            <span className="detail-note">({summary.activeAdmins} active)</span>
           </dd>
         </div>
         <div>
@@ -482,9 +477,7 @@ export default function AdminUsersClient(props: {
                             className="btn btn-compact"
                             disabled={rowPending || draft === u.role}
                             onClick={() => {
-                              if (
-                                requiresDemotionConfirmation(u.role, draft)
-                              ) {
+                              if (requiresDemotionConfirmation(u.role, draft)) {
                                 setConfirm({ userId: u.id, kind: "demote" });
                               } else {
                                 void applyPatch(

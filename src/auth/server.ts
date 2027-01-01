@@ -13,7 +13,9 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
 }
 
 /** Route Handler helper: live authenticated user from the NextRequest session cookie, or null. */
-export async function getCurrentUserFromRequest(req: NextRequest): Promise<PublicUser | null> {
+export async function getCurrentUserFromRequest(
+  req: NextRequest,
+): Promise<PublicUser | null> {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
   if (!token) return null;
   return authService.resolveUser(token);

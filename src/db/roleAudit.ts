@@ -76,7 +76,9 @@ export async function insertRoleAudit(
   return mapRoleAuditRow(res.rows[0]);
 }
 
-export async function listRoleAudit(limit: number = 100): Promise<RoleAuditEntry[]> {
+export async function listRoleAudit(
+  limit: number = 100,
+): Promise<RoleAuditEntry[]> {
   const safeLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
   const clamped = Math.max(1, Math.min(200, safeLimit));
   const res = await pool.query<RoleAuditRow>(

@@ -28,6 +28,7 @@ const CLUSTER_WINDOW_HOURS = 48;
 export async function assignCaseToIncident(serviceRequestId: string): Promise<{
   incidentId: string;
   created: boolean;
+  alreadyLinked: boolean;
   conflictFlagged: boolean;
 } | null> {
   const client = await pool.connect();
@@ -36,9 +37,9 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
     await client.query("BEGIN");
 
     const rawRes = await client.query(
-      `SELECT service_request_id, category, city_status, requested_at, geom
-       FROM raw_311_cases
-       WHERE service_request_id = $1`,
+      `UPDATE raw_311_cases SET pending_since = NULL
+       WHERE service_request_id = $1 AND geom IS NOT NULL
+       RETURNING service_request_id, category, city_status, requested_at, geom`,
       [serviceRequestId],
     );
     const raw = rawRes.rows[0];
@@ -52,7 +53,7 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
       `SELECT ic.incident_id, i.triage_status, i.sync_conflict
        FROM incident_cases ic
        JOIN incidents i ON i.id = ic.incident_id
-       WHERE ic.service_request_id = $1`,
+       WHERE ic.service_request_id = $1 FOR UPDATE OF i`,
       [serviceRequestId],
     );
 
@@ -79,7 +80,7 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
             "All linked 311 cases closed by city while incident is active";
           await client.query(
             `UPDATE incidents
-             SET sync_conflict = TRUE, conflict_reason = $2, updated_at = NOW()
+             SET sync_conflict = TRUE, conflict_reason = $2, version = version + 1, updated_at = NOW()
              WHERE id = $1`,
             [incident_id, reason],
           );
@@ -93,7 +94,12 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
       }
 
       await client.query("COMMIT");
-      return { incidentId: incident_id, created: false, conflictFlagged };
+      return {
+        incidentId: incident_id,
+        created: false,
+        alreadyLinked: true,
+        conflictFlagged,
+      };
     }
 
     // 2. Find nearest open incident of same category within 75m and 48h
@@ -102,10 +108,15 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
        FROM incidents
        WHERE category = $1
          AND triage_status != 'RESOLVED'
-         AND created_at >= ($2::timestamptz - ($3 || ' hours')::interval)
+         AND NOT EXISTS (
+           SELECT 1 FROM incident_cases ic
+           JOIN raw_311_cases r USING (service_request_id)
+           WHERE ic.incident_id = incidents.id
+             AND abs(extract(epoch FROM (r.requested_at - $2::timestamptz))) > $3::int * 3600
+         )
          AND ST_DWithin(centroid, $4::geography, $5)
-       ORDER BY ST_Distance(centroid, $4::geography) ASC
-       LIMIT 1`,
+       ORDER BY ST_Distance(centroid, $4::geography), id
+       LIMIT 1 FOR UPDATE`,
       [
         raw.category,
         raw.requested_at,
@@ -136,9 +147,11 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
            JOIN raw_311_cases r ON r.service_request_id = ic.service_request_id
            WHERE ic.incident_id = $1 AND r.geom IS NOT NULL
          ),
+         version = version + 1,
+         sla_due_at = LEAST(sla_due_at, $2::timestamptz + $3::int * interval '1 hour'),
          updated_at = NOW()
          WHERE id = $1`,
-        [incidentId],
+        [incidentId, raw.requested_at, getSlaHoursForCategory(raw.category)],
       );
 
       await client.query(
@@ -171,7 +184,12 @@ export async function assignCaseToIncident(serviceRequestId: string): Promise<{
     }
 
     await client.query("COMMIT");
-    return { incidentId, created, conflictFlagged: false };
+    return {
+      incidentId,
+      created,
+      alreadyLinked: false,
+      conflictFlagged: false,
+    };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -205,6 +223,7 @@ export async function updateIncident(
            priority      = COALESCE($4, priority),
            assigned_crew = CASE WHEN $5::boolean THEN $6 ELSE assigned_crew END,
            sync_conflict = COALESCE($7, sync_conflict),
+           conflict_reason = CASE WHEN $7 IS FALSE THEN NULL ELSE conflict_reason END,
            version       = version + 1,
            updated_at    = NOW()
        WHERE id = $1 AND version = $2
@@ -282,7 +301,7 @@ export async function listIncidentsInBbox(
      )
      AND ($5::text IS NULL OR i.triage_status = $5)
      GROUP BY i.id
-     ORDER BY i.sync_conflict DESC, i.sla_due_at ASC
+     ORDER BY i.sync_conflict DESC, i.sla_due_at ASC, i.id
      LIMIT $6`,
     [minLng, minLat, maxLng, maxLat, filters?.status ?? null, limit],
   );

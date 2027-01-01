@@ -28,7 +28,11 @@ export interface PublicUser {
 export interface AuthUserRepository {
   findByEmail(email: string): Promise<UserRecord | null>;
   /** Creates an active VIEWER and writes the SIGNUP audit row atomically. No role/isActive parameter exists. */
-  createViewer(input: { email: string; passwordHash: string; now: Date }): Promise<AuthUser>;
+  createViewer(input: {
+    email: string;
+    passwordHash: string;
+    now: Date;
+  }): Promise<AuthUser>;
   updateLastLogin(userId: string, at: Date): Promise<void>;
 }
 
@@ -49,13 +53,22 @@ export interface AuthService {
   /** Revokes the token's session if valid; returns true iff a session row was revoked. Never throws for bad tokens. */
   logout(token: string | null | undefined): Promise<boolean>;
   /** Live DB-backed session validation (delegates to SessionService.validateSessionToken). */
-  resolveSession(token: string | null | undefined): Promise<SessionValidationResult>;
+  resolveSession(
+    token: string | null | undefined,
+  ): Promise<SessionValidationResult>;
   /** Live authenticated user or null (revoked/expired/inactive/invalid/unknown → null). */
   resolveUser(token: string | null | undefined): Promise<PublicUser | null>;
 }
 
-function toPublicUser(user: Pick<AuthUser, "id" | "email" | "role" | "isActive">): PublicUser {
-  return { id: user.id, email: user.email, role: user.role, isActive: user.isActive };
+function toPublicUser(
+  user: Pick<AuthUser, "id" | "email" | "role" | "isActive">,
+): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    isActive: user.isActive,
+  };
 }
 
 function parseCredentials(body: unknown): { email: string; password: string } {
@@ -101,29 +114,43 @@ export function createAuthService(deps: {
       const now = clock();
       const user = await users.createViewer({ email, passwordHash, now });
       const session = await sessions.createSession(user.id, meta);
-      return { user: toPublicUser(user), token: session.token, expiresAt: session.expiresAt };
+      return {
+        user: toPublicUser(user),
+        token: session.token,
+        expiresAt: session.expiresAt,
+      };
     },
 
     async login(body, meta) {
       const { email: rawEmail, password } = parseCredentials(body);
       const email = normalizeEmail(rawEmail);
-      if (!isValidEmail(email) || Array.from(password).length > PASSWORD_MAX_LENGTH) {
+      if (
+        !isValidEmail(email) ||
+        Array.from(password).length > PASSWORD_MAX_LENGTH
+      ) {
         throw new AuthError("INVALID_CREDENTIALS");
       }
 
       const user = await users.findByEmail(email);
-      const candidateHash = user ? user.passwordHash : await getDummyPasswordHash();
+      const candidateHash = user
+        ? user.passwordHash
+        : await getDummyPasswordHash();
       // Always run scrypt (real hash if user exists, dummy otherwise) to equalize timing.
       const passwordOk = await verifyPassword(password, candidateHash);
 
       if (!user || !passwordOk) throw new AuthError("INVALID_CREDENTIALS");
       if (!user.isActive) throw new AuthError("USER_INACTIVE");
-      if (!isRole(user.role)) throw new AuthError("FORBIDDEN", "Account configuration is invalid");
+      if (!isRole(user.role))
+        throw new AuthError("FORBIDDEN", "Account configuration is invalid");
 
       const now = clock();
       await users.updateLastLogin(user.id, now);
       const session = await sessions.createSession(user.id, meta);
-      return { user: toPublicUser(user), token: session.token, expiresAt: session.expiresAt };
+      return {
+        user: toPublicUser(user),
+        token: session.token,
+        expiresAt: session.expiresAt,
+      };
     },
 
     async logout(token) {

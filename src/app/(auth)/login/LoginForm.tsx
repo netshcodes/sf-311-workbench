@@ -23,7 +23,9 @@ export function LoginForm() {
         credentials: "same-origin",
         body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
       if (!res.ok) {
         setError(data?.error ?? "Unable to sign in. Please try again.");
         return;

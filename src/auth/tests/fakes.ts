@@ -42,7 +42,8 @@ export class FakeAuthDatabase implements AuthUserRepository, SessionStore {
   emails = new Map<string, string>(); // normalized email -> user id
   sessions: SessionRecord[] = [];
   insertSessionCalls: Array<Parameters<SessionStore["insertSession"]>[0]> = [];
-  createViewerCalls: Array<{ email: string; passwordHash: string; now: Date }> = [];
+  createViewerCalls: Array<{ email: string; passwordHash: string; now: Date }> =
+    [];
   updateLastLoginCalls: Array<{ userId: string; at: Date }> = [];
   audit: FakeAuditEntry[] = [];
   readonly now: () => Date;
@@ -176,7 +177,9 @@ export class FakeAuthDatabase implements AuthUserRepository, SessionStore {
     return { ...session };
   }
 
-  async findSessionWithUserByTokenHash(tokenHash: string): Promise<SessionWithUser | null> {
+  async findSessionWithUserByTokenHash(
+    tokenHash: string,
+  ): Promise<SessionWithUser | null> {
     const session = this.sessions.find((row) => row.tokenHash === tokenHash);
     if (!session) return null;
     const user = this.users.get(session.userId);
@@ -192,7 +195,10 @@ export class FakeAuthDatabase implements AuthUserRepository, SessionStore {
     };
   }
 
-  async revokeSessionByTokenHash(tokenHash: string, now: Date): Promise<boolean> {
+  async revokeSessionByTokenHash(
+    tokenHash: string,
+    now: Date,
+  ): Promise<boolean> {
     const session = this.sessions.find(
       (row) => row.tokenHash === tokenHash && row.revokedAt === null,
     );
@@ -247,7 +253,11 @@ export function createAuthFixture(): {
   };
   const db = new FakeAuthDatabase(getNow);
   const sessionService = createSessionService({ store: db, now: getNow });
-  const authService = createAuthService({ users: db, sessions: sessionService, now: getNow });
+  const authService = createAuthService({
+    users: db,
+    sessions: sessionService,
+    now: getNow,
+  });
   const handlers = createAuthHttpHandlers({ service: authService });
   return { db, sessionService, authService, handlers, getNow, setNow, advance };
 }

@@ -14,7 +14,10 @@ describe("visibleNavItems", () => {
     for (const role of ["VIEWER", "DISPATCHER"] as Role[]) {
       const items = visibleNavItems(role);
       expect(items.map((item) => item.key)).toEqual(["dispatch", "incidents"]);
-      expect(items.map((item) => item.href)).toEqual(["/dispatch", "/incidents"]);
+      expect(items.map((item) => item.href)).toEqual([
+        "/dispatch",
+        "/incidents",
+      ]);
       expect(items.some((item) => item.href === "/admin/users")).toBe(false);
     }
   });
@@ -38,18 +41,18 @@ describe("visibleNavItems", () => {
   });
 
   it("requires admin:users:read for the admin item", () => {
-    expect(NAV_ITEMS.find((item) => item.key === "admin")?.requiredPermission).toBe(
-      "admin:users:read",
-    );
+    expect(
+      NAV_ITEMS.find((item) => item.key === "admin")?.requiredPermission,
+    ).toBe("admin:users:read");
   });
 });
 
 describe("rootRedirectFor", () => {
   it("sends authenticated valid roles to /dispatch", () => {
     for (const role of ["VIEWER", "DISPATCHER", "ADMIN"] as Role[]) {
-      expect(
-        rootRedirectFor({ id: "u1", email: "u@sfgov.org", role }),
-      ).toBe("/dispatch");
+      expect(rootRedirectFor({ id: "u1", email: "u@sfgov.org", role })).toBe(
+        "/dispatch",
+      );
     }
   });
 

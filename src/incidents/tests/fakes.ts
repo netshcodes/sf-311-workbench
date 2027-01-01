@@ -1,5 +1,8 @@
 import type { SessionUser } from "../../auth/types";
-import { OptimisticLockError, type IncidentDetail } from "../../domain/incidents";
+import {
+  OptimisticLockError,
+  type IncidentDetail,
+} from "../../domain/incidents";
 import type { Incident, Priority, TriageStatus } from "../../domain/types";
 import {
   createIncidentHttpHandlers,
@@ -56,7 +59,8 @@ export class FakeIncidentRepository implements IncidentRepository {
       priority: overrides.priority ?? 2,
       assignedCrew: overrides.assignedCrew ?? null,
       slaDueAt:
-        overrides.slaDueAt ?? new Date(started.getTime() + FORTY_EIGHT_HOURS_MS),
+        overrides.slaDueAt ??
+        new Date(started.getTime() + FORTY_EIGHT_HOURS_MS),
       syncConflict: overrides.syncConflict ?? false,
       conflictReason: overrides.conflictReason ?? null,
       version: overrides.version ?? 1,

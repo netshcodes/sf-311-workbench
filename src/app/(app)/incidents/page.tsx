@@ -42,8 +42,9 @@ export default async function IncidentsPage({
         <p className="page-kicker">Operational records</p>
         <h1 className="page-title">Incidents</h1>
         <p className="page-subtitle">
-          Showing {incidents.length} incident{incidents.length === 1 ? "" : "s"} (capped at{" "}
-          {INCIDENT_LIST_LIMIT}), ordered by sync conflicts and SLA due time.
+          Showing {incidents.length} incident{incidents.length === 1 ? "" : "s"}{" "}
+          (capped at {INCIDENT_LIST_LIMIT}), ordered by sync conflicts and SLA
+          due time.
         </p>
         {!canTriage && (
           <p className="readonly-note">Read-only access — VIEWER role.</p>
@@ -51,7 +52,11 @@ export default async function IncidentsPage({
       </header>
 
       <section className="filter-card" aria-label="Filter incidents">
-        <form method="get" action={AUTH_ROUTES.incidents} className="filter-row">
+        <form
+          method="get"
+          action={AUTH_ROUTES.incidents}
+          className="filter-row"
+        >
           <label className="field grow" htmlFor="incidents-q">
             Search
             <input
@@ -188,7 +193,9 @@ export default async function IncidentsPage({
                           {inc.triageStatus}
                         </span>
                       </td>
-                      <td>{PRIORITY_LABELS[inc.priority] ?? `P${inc.priority}`}</td>
+                      <td>
+                        {PRIORITY_LABELS[inc.priority] ?? `P${inc.priority}`}
+                      </td>
                       <td>{inc.assignedCrew ?? "Unassigned"}</td>
                       <td>{inc.caseCount}</td>
                       <td>

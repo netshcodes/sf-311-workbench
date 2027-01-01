@@ -16,7 +16,9 @@ function captureAuthError(fn: () => unknown): AuthError {
 describe("email validation", () => {
   it("normalizeEmail trims and lowercases", () => {
     expect(normalizeEmail("  Admin@SFGov.ORG ")).toBe("admin@sfgov.org");
-    expect(normalizeEmail("A.B+Tag@Sub.Example.Gov")).toBe("a.b+tag@sub.example.gov");
+    expect(normalizeEmail("A.B+Tag@Sub.Example.Gov")).toBe(
+      "a.b+tag@sub.example.gov",
+    );
   });
 
   it("isValidEmail accepts standard addresses and rejects invalid ones", () => {
@@ -85,14 +87,22 @@ describe("parseSeedAdminEnv", () => {
 
     expect(err.code).toBe("INVALID_EMAIL");
     expect(err.status).toBe(400);
-    expect(err.message).toBe("BOOTSTRAP_ADMIN_EMAIL is not a valid email address");
+    expect(err.message).toBe(
+      "BOOTSTRAP_ADMIN_EMAIL is not a valid email address",
+    );
   });
 
   it("rejects missing or blank password with INVALID_INPUT", () => {
     for (const env of [
       { BOOTSTRAP_ADMIN_EMAIL: "admin@sfgov.org" },
-      { BOOTSTRAP_ADMIN_EMAIL: "admin@sfgov.org", BOOTSTRAP_ADMIN_PASSWORD: "" },
-      { BOOTSTRAP_ADMIN_EMAIL: "admin@sfgov.org", BOOTSTRAP_ADMIN_PASSWORD: "   " },
+      {
+        BOOTSTRAP_ADMIN_EMAIL: "admin@sfgov.org",
+        BOOTSTRAP_ADMIN_PASSWORD: "",
+      },
+      {
+        BOOTSTRAP_ADMIN_EMAIL: "admin@sfgov.org",
+        BOOTSTRAP_ADMIN_PASSWORD: "   ",
+      },
     ]) {
       const err = captureAuthError(() => parseSeedAdminEnv(env));
       expect(err.code).toBe("INVALID_INPUT");

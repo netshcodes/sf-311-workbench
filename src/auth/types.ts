@@ -33,12 +33,7 @@ export interface SessionRecord {
 }
 
 export type SessionFailureReason =
-  | "MISSING"
-  | "NOT_FOUND"
-  | "REVOKED"
-  | "EXPIRED"
-  | "USER_INACTIVE"
-  | "INVALID";
+  "MISSING" | "NOT_FOUND" | "REVOKED" | "EXPIRED" | "USER_INACTIVE" | "INVALID";
 
 export type SessionValidationResult =
   | { ok: true; user: SessionUser; sessionId: string; expiresAt: Date }

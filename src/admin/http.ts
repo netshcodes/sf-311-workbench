@@ -34,7 +34,9 @@ export interface AdminApiRequest {
 export interface AdminRepository {
   listAdminUsers(): Promise<AdminUserRecord[]>;
   listRoleAudit(limit: number): Promise<RoleAuditEntry[]>;
-  updateUserAccess(input: AdminAccessMutation): Promise<AdminAccessMutationResult>;
+  updateUserAccess(
+    input: AdminAccessMutation,
+  ): Promise<AdminAccessMutationResult>;
   revokeUserSessions(
     input: AdminSessionRevocation,
   ): Promise<AdminSessionRevocationResult>;
@@ -139,7 +141,9 @@ export function createAdminHttpHandlers(deps: {
           targetUserId: req.userId,
           actorUserId: user.id,
           actorEmail: user.email,
-          ...(parsed.value.role !== undefined ? { role: parsed.value.role } : {}),
+          ...(parsed.value.role !== undefined
+            ? { role: parsed.value.role }
+            : {}),
           ...(parsed.value.isActive !== undefined
             ? { isActive: parsed.value.isActive }
             : {}),

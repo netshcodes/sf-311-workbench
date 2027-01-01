@@ -77,7 +77,7 @@ BOOTSTRAP_ADMIN_PASSWORD=replace-with-a-12-plus-char-Strong-Passw0rd!
 docker compose up -d db
 ```
 
-This starts `sf311_postgis` on port `5432` with database `sf311`. On a fresh volume, `db/init.sql` and the auth migration run automatically via `/docker-entrypoint-initdb.d`.
+This starts `sf311_postgis` on port `5432` with database `sf311`. On a fresh volume, `db/init.sql` and the migrations run automatically via `/docker-entrypoint-initdb.d`.
 
 ### 4. Run migrations and seed the first admin
 
@@ -104,7 +104,24 @@ npm run sync      # fetch DataSF 311 cases into raw_311_cases
 npm run cluster   # cluster raw cases into incidents
 ```
 
-Both are manual CLIs; there is no scheduler or HTTP ingestion endpoint.
+For a continuous demo, run `npm run worker` in a second terminal. It syncs immediately, processes up to `CLUSTER_LIMIT` pending reports, then waits 15 minutes before repeating. Set `WORKER_INTERVAL_MINUTES` to an integer from 1 to 1440 to change the delay. Ctrl+C stops the scheduler after the active job finishes. No background service is installed.
+
+**Local Docker demo** — if your .env normally points to a hosted database, export the local URL in **both terminals** before running the app and worker. Run migrations once before starting either process.
+
+```bash
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/sf311
+npm run db:migrate
+npm run dev
+```
+
+```bash
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/sf311
+WORKER_INTERVAL_MINUTES=1 npm run worker
+```
+
+Run `npm run worker:status` with the same database URL to see the pending count and last run of each job. The Dispatch queue checks the permission-protected `/api/worker-health` every 30 seconds. It shows the last completed successful ingestion in Pacific time, even if a later attempt failed. A running job without a heartbeat for five minutes is marked stalled and can be retried. Each CLI prints JSON logs.
+
+Migration 002 queues existing geocoded reports once, including linked reports for conflict checks. Subsequent runs process new and changed reports first-in, first-out. Each cluster spans at most 48 hours of report timestamps for new assignments. Existing links are preserved. Previously imported timestamps are not retroactively converted. New DataSF wall times use America/Los_Angeles.
 
 ---
 
@@ -112,6 +129,10 @@ Both are manual CLIs; there is no scheduler or HTTP ingestion endpoint.
 
 | Script | Description |
 |---|---|
+| `npm run check` | ESLint, Prettier check, TypeScript, and unit tests |
+| `npm run format` | Apply Prettier to source files and tool configs |
+| `npm run worker` | Run the local scheduler |
+| `npm run worker:status` | Print worker health and pending case count |
 | `npm run dev` | Start the Next.js dev server at `http://localhost:3000` |
 | `npm run build` | Production build (requires `DATABASE_URL`) |
 | `npm run start` | Serve the production build |
@@ -138,7 +159,7 @@ This is a modular monolith. Module boundaries are strict (see `CLAUDE.md`):
 
 ### State ownership
 
-- `raw_311_cases` is written only by `src/worker/sync.ts`; operators never mutate it.
+- `raw_311_cases` stores DataSF reports and the pending timestamp managed by the workers. Operators never mutate it.
 - `incidents` and `incident_cases` are mutated only via repository functions in `src/db/`.
 - `incident_events` is an append-only audit log.
 - Every `PATCH` to `incidents` checks and increments `version`; stale versions fail with `409 CONFLICT`.
@@ -151,6 +172,7 @@ This is a modular monolith. Module boundaries are strict (see `CLAUDE.md`):
 | `incidents` | Operational incidents with centroid, triage status, priority, crew, SLA due, version |
 | `incident_cases` | Join table linking raw cases to incidents (`AUTO` or `MANUAL_MERGE`) |
 | `incident_events` | Append-only audit trail for incident lifecycle events |
+| `worker_health` | Last run, heartbeat and successful completion by job |
 | `sync_watermarks` | Per-dataset cursor for ingestion |
 | `users` | Accounts with email, password hash, role, and active flag |
 | `sessions` | Opaque session tokens stored as SHA-256 hashes with expiry and revocation |
@@ -201,6 +223,7 @@ All error responses use the `{ error, code }` envelope. Protected handlers requi
 | `POST /api/auth/login` | Public | Authenticate and start a session |
 | `POST /api/auth/logout` | Cookie optional | Revoke the session and clear the cookie |
 | `GET /api/auth/me` | Session | Return the current user (`{id, email, role, isActive}`) |
+| `GET /api/worker-health` | `incidents:read` | Last successful jobs, current states and pending count |
 | `GET /api/incidents` | `incidents:read` | List incidents in a `bbox` (optional) with optional `status` filter |
 | `GET /api/incidents/[id]` | `incidents:read` | Get one incident with its linked cases and events |
 | `PATCH /api/incidents/[id]` | `incidents:update` | Update triage fields with optimistic locking (`version`) |
@@ -213,6 +236,7 @@ All error responses use the `{ error, code }` envelope. Protected handlers requi
 ## Testing
 
 ```bash
+npm run check     # lint, formatting, types and unit tests
 npm test          # unit tests — no database required
 npm run test:db   # DB integration tests — requires live Postgres (DATABASE_URL)
 ```
@@ -251,10 +275,10 @@ Unit tests use injected in-memory fakes and cover password hashing/strength, ses
 
 ## Notes and limitations
 
-- Ingestion (`sync`, `cluster`) is manual and CLI-only — no scheduler or HTTP trigger.
+- The scheduler runs only while the worker process is open.
 - Not implemented: password reset/change, email verification, rate limiting, SSO/MFA, user invites/deletion, CSV export, audit pagination, websockets/SSE.
 - `npm run build` requires `DATABASE_URL` to be present at import time.
-- Pages are rendered dynamically (`force-dynamic`); there is no component/DOM test suite and no ESLint config.
+- Pages are rendered dynamically (`force-dynamic`); there is no component/DOM test suite.
 
 ---
 

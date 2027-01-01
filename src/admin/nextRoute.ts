@@ -6,7 +6,11 @@ import type { AdminApiRequest, AdminHandler } from "./http";
 export async function handleAdminRoute(
   req: NextRequest,
   handler: AdminHandler,
-  options: { user: SessionUser | null; userId?: string; parseJsonBody?: boolean },
+  options: {
+    user: SessionUser | null;
+    userId?: string;
+    parseJsonBody?: boolean;
+  },
 ): Promise<NextResponse> {
   const url = new URL(req.url);
   const request: AdminApiRequest = {

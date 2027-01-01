@@ -42,7 +42,9 @@ class FakeSessionStore implements SessionStore {
     return { ...session };
   }
 
-  async findSessionWithUserByTokenHash(tokenHash: string): Promise<SessionWithUser | null> {
+  async findSessionWithUserByTokenHash(
+    tokenHash: string,
+  ): Promise<SessionWithUser | null> {
     this.lookupCount += 1;
     this.lastTokenHash = tokenHash;
     const session = this.rows.find((row) => row.tokenHash === tokenHash);
@@ -52,8 +54,13 @@ class FakeSessionStore implements SessionStore {
     return { session: { ...session }, user: { ...user } };
   }
 
-  async revokeSessionByTokenHash(tokenHash: string, now: Date): Promise<boolean> {
-    const session = this.rows.find((row) => row.tokenHash === tokenHash && row.revokedAt === null);
+  async revokeSessionByTokenHash(
+    tokenHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    const session = this.rows.find(
+      (row) => row.tokenHash === tokenHash && row.revokedAt === null,
+    );
     if (!session) return false;
     session.revokedAt = now;
     return true;
@@ -152,7 +159,9 @@ describe("session service", () => {
 
     expect(created.token).toMatch(SESSION_TOKEN_PATTERN);
     expect(created.expiresAt.getTime()).toBe(start.getTime() + SESSION_TTL_MS);
-    expect(created.expiresAt.getTime() - start.getTime()).toBe(8 * 60 * 60 * 1000);
+    expect(created.expiresAt.getTime() - start.getTime()).toBe(
+      8 * 60 * 60 * 1000,
+    );
 
     expect(store.rows).toHaveLength(1);
     const stored = store.rows[0];
@@ -163,7 +172,9 @@ describe("session service", () => {
     expect(stored.expiresAt.getTime()).toBe(created.expiresAt.getTime());
 
     expect(store.insertCalls).toHaveLength(1);
-    expect(store.insertCalls[0].tokenHash).toBe(hashSessionToken(created.token));
+    expect(store.insertCalls[0].tokenHash).toBe(
+      hashSessionToken(created.token),
+    );
     expect(store.insertCalls[0].userAgent).toBe("vitest");
     expect(store.insertCalls[0].ipAddress).toBe("127.0.0.1");
     expect(JSON.stringify(store.insertCalls[0])).not.toContain(created.token);
@@ -192,11 +203,20 @@ describe("session service", () => {
     const { store, service } = setup();
 
     for (const token of [undefined, null, ""]) {
-      expect(expectFail(await service.validateSessionToken(token)).reason).toBe("MISSING");
+      expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+        "MISSING",
+      );
     }
 
-    for (const token of ["not-a-token", "a".repeat(42), "a".repeat(44), `${"a".repeat(42)}+`]) {
-      expect(expectFail(await service.validateSessionToken(token)).reason).toBe("NOT_FOUND");
+    for (const token of [
+      "not-a-token",
+      "a".repeat(42),
+      "a".repeat(44),
+      `${"a".repeat(42)}+`,
+    ]) {
+      expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+        "NOT_FOUND",
+      );
     }
 
     expect(store.lookupCount).toBe(0);
@@ -220,7 +240,9 @@ describe("session service", () => {
     const { token } = await service.createSession("user-a");
 
     expect(await service.revokeSession(token)).toBe(true);
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("REVOKED");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "REVOKED",
+    );
     expect(await service.revokeSession(token)).toBe(false);
     expect(await service.revokeSession("bad")).toBe(false);
   });
@@ -231,18 +253,26 @@ describe("session service", () => {
     const row = store.rows[0];
 
     setClock(new Date(expiresAt.getTime() - 1));
-    expect(expectOk(await service.validateSessionToken(token)).user.id).toBe("user-a");
+    expect(expectOk(await service.validateSessionToken(token)).user.id).toBe(
+      "user-a",
+    );
     expect(isSessionActive(row, getClock())).toBe(true);
 
     setClock(new Date(expiresAt.getTime()));
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("EXPIRED");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "EXPIRED",
+    );
     expect(isSessionActive(row, getClock())).toBe(false);
 
     setClock(new Date(expiresAt.getTime() + 1));
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("EXPIRED");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "EXPIRED",
+    );
     expect(isSessionActive(row, getClock())).toBe(false);
 
-    expect(isSessionActive({ revokedAt: new Date(), expiresAt }, getClock())).toBe(false);
+    expect(
+      isSessionActive({ revokedAt: new Date(), expiresAt }, getClock()),
+    ).toBe(false);
   });
 
   it("returns USER_INACTIVE when the live user row is deactivated", async () => {
@@ -253,7 +283,9 @@ describe("session service", () => {
     if (!user) throw new Error("Expected user-a in fake store");
     user.isActive = false;
 
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("USER_INACTIVE");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "USER_INACTIVE",
+    );
   });
 
   it("reflects live role changes on the very next validation", async () => {
@@ -263,13 +295,19 @@ describe("session service", () => {
     const user = store.users.get("user-a");
     if (!user) throw new Error("Expected user-a in fake store");
 
-    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe("VIEWER");
+    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe(
+      "VIEWER",
+    );
 
     user.role = "ADMIN";
-    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe("ADMIN");
+    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe(
+      "ADMIN",
+    );
 
     user.role = "VIEWER";
-    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe("VIEWER");
+    expect(expectOk(await service.validateSessionToken(token)).user.role).toBe(
+      "VIEWER",
+    );
   });
 
   it("fails closed with INVALID when the stored role is not recognized", async () => {
@@ -280,7 +318,9 @@ describe("session service", () => {
     if (!user) throw new Error("Expected user-a in fake store");
     user.role = "SUPERADMIN";
 
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("INVALID");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "INVALID",
+    );
   });
 
   it("reports REVOKED before EXPIRED when both apply", async () => {
@@ -290,7 +330,9 @@ describe("session service", () => {
     expect(await service.revokeSession(token)).toBe(true);
     setClock(new Date(expiresAt.getTime() + 60_000));
 
-    expect(expectFail(await service.validateSessionToken(token)).reason).toBe("REVOKED");
+    expect(expectFail(await service.validateSessionToken(token)).reason).toBe(
+      "REVOKED",
+    );
   });
 
   it("revokeAllSessionsForUser revokes all sessions for one user only", async () => {
@@ -307,9 +349,15 @@ describe("session service", () => {
     const other = await service.createSession("user-b");
 
     expect(await service.revokeAllSessionsForUser("user-a")).toBe(2);
-    expect(expectFail(await service.validateSessionToken(first.token)).reason).toBe("REVOKED");
-    expect(expectFail(await service.validateSessionToken(second.token)).reason).toBe("REVOKED");
-    expect(expectOk(await service.validateSessionToken(other.token)).user.id).toBe("user-b");
+    expect(
+      expectFail(await service.validateSessionToken(first.token)).reason,
+    ).toBe("REVOKED");
+    expect(
+      expectFail(await service.validateSessionToken(second.token)).reason,
+    ).toBe("REVOKED");
+    expect(
+      expectOk(await service.validateSessionToken(other.token)).user.id,
+    ).toBe("user-b");
 
     expect(await service.revokeAllSessionsForUser("user-a")).toBe(0);
   });
