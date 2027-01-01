@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DemoSession } from "@/app/demo/session";
 import WorkerStatus from "./WorkerStatus";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
@@ -42,7 +43,13 @@ const STATUSES: Array<TriageStatus | "ALL"> = [
   "RESOLVED",
 ];
 
-export default function Workbench({ canTriage }: { canTriage: boolean }) {
+export default function Workbench({
+  canTriage,
+  demo,
+}: {
+  canTriage: boolean;
+  demo?: DemoSession;
+}) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
 
@@ -73,6 +80,11 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
 
   const fetchViewportIncidents = useCallback(async () => {
     const map = mapRef.current;
+    if (demo) {
+      setIncidents(demo.list(filterRef.current, map?.getBounds()));
+      setLoading(false);
+      return;
+    }
     if (!map?.getSource("incidents")) return;
     viewportRequest.current?.abort();
     const controller = new AbortController();
@@ -103,52 +115,72 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [demo]);
 
-  const loadDetail = useCallback(async (id: string) => {
-    detailRequest.current?.abort();
-    const controller = new AbortController();
-    detailRequest.current = controller;
-    setSelectedId(id);
-    setDetail(null);
-    setDetailError(false);
-    setSaveError(null);
-    setClearConflict(false);
-    try {
-      const res = await fetch("/api/incidents/" + id, {
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error();
-      const data: IncidentDetail = await res.json();
-      if (controller.signal.aborted) return;
-      if (data.incident.id !== id) throw new Error();
-      setDetail(data);
-      setEditStatus(data.incident.triageStatus);
-      setEditPriority(data.incident.priority);
-      setEditCrew(data.incident.assignedCrew ?? "");
-    } catch {
-      if (!controller.signal.aborted) setDetailError(true);
-    }
-  }, []);
+  const loadDetail = useCallback(
+    async (id: string) => {
+      detailRequest.current?.abort();
+      const controller = new AbortController();
+      detailRequest.current = controller;
+      setSelectedId(id);
+      setDetail(null);
+      setDetailError(false);
+      setSaveError(null);
+      setClearConflict(false);
+      try {
+        let data: IncidentDetail;
+        if (demo) data = demo.detail(id);
+        else {
+          const res = await fetch("/api/incidents/" + id, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error();
+          data = await res.json();
+        }
+        if (controller.signal.aborted) return;
+        if (data.incident.id !== id) throw new Error();
+        setDetail(data);
+        setEditStatus(data.incident.triageStatus);
+        setEditPriority(data.incident.priority);
+        setEditCrew(data.incident.assignedCrew ?? "");
+      } catch {
+        if (!controller.signal.aborted) setDetailError(true);
+      }
+    },
+    [demo],
+  );
+
+  useEffect(() => {
+    if (!demo) return;
+    setStatusFilter("ALL");
+    setMobileTab("queue");
+    void loadDetail("demo-0");
+  }, [demo, loadDetail]);
 
   // Initialize MapLibre once
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
     maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-      center: [-122.4194, 37.7749],
-      zoom: 12.2,
-      minZoom: 11.5,
-      maxZoom: 19,
-      maxBounds: [
-        [-122.53, 37.69], // Southwest (Ocean Beach / Daly City border)
-        [-122.34, 37.83], // Northeast (Golden Gate / Treasure Island)
-      ],
-      pitch: 0,
-    });
-
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+        center: [-122.4194, 37.7749],
+        zoom: 12.2,
+        minZoom: 11.5,
+        maxZoom: 19,
+        maxBounds: [
+          [-122.53, 37.69], // Southwest (Ocean Beach / Daly City border)
+          [-122.34, 37.83], // Northeast (Golden Gate / Treasure Island)
+        ],
+        pitch: 0,
+      });
+    } catch (error) {
+      if (!demo) throw error;
+      setMobileTab("queue");
+      return;
+    }
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
     map.on("load", async () => {
@@ -216,16 +248,16 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
       map.remove();
       mapRef.current = null;
     };
-  }, [fetchViewportIncidents, loadDetail]);
+  }, [fetchViewportIncidents, loadDetail, demo]);
 
   // Re-fetch on pan/zoom or filter change
   useEffect(() => {
     const map = mapRef.current;
+    filterRef.current = statusFilter;
+    void fetchViewportIncidents();
     if (!map) return;
     const onMoveEnd = () => fetchViewportIncidents();
     map.on("moveend", onMoveEnd);
-    filterRef.current = statusFilter;
-    void fetchViewportIncidents();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void fetchViewportIncidents();
     }, 60000);
@@ -282,18 +314,26 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
     setSaveError(null);
 
     const incidentId = detail.incident.id;
+    const edit = {
+      version: detail.incident.version,
+      ...(clearConflict ? { syncConflict: false as const } : {}),
+      triageStatus: editStatus,
+      priority: editPriority,
+      assignedCrew: editCrew.trim() || null,
+    };
     try {
+      if (demo) {
+        const saved = demo.update(incidentId, edit);
+        await Promise.all([loadDetail(incidentId), fetchViewportIncidents()]);
+        if (!saved)
+          setSaveError("Review the latest details before saving again.");
+        return;
+      }
       const res = await fetch(`/api/incidents/${incidentId}`, {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          version: detail.incident.version,
-          ...(clearConflict ? { syncConflict: false } : {}),
-          triageStatus: editStatus,
-          priority: editPriority,
-          assignedCrew: editCrew.trim() || null,
-        }),
+        body: JSON.stringify(edit),
       });
 
       if (selection !== detailRequest.current) {
@@ -331,7 +371,7 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
 
   function focusIncident(inc: QueueIncident) {
     loadDetail(inc.id);
-    setMobileTab("map");
+    setMobileTab(demo ? "inspector" : "map");
     mapRef.current?.flyTo({
       center: [inc.lng, inc.lat],
       zoom: 16.5,
@@ -350,7 +390,14 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
             {hasMore ? "+" : ""} in view
           </span>
         </div>
-        <WorkerStatus />
+        {demo ? (
+          <div className="worker-status">
+            Sample data · Changes stay in this tab. Select an incident to assign
+            a crew.
+          </div>
+        ) : (
+          <WorkerStatus />
+        )}
         <div className="filters">
           {STATUSES.map((s) => (
             <button
@@ -537,12 +584,20 @@ export default function Workbench({ canTriage }: { canTriage: boolean }) {
                 </div>
               )}
 
-              <Link
-                className="row-link"
-                href={incidentDetailPath(detail.incident.id)}
-              >
-                Open incident record →
-              </Link>
+              {demo ? (
+                <p role="status" className="worker-status">
+                  {detail.incident.version > 1
+                    ? "Saved in demo mode. Reset to start over."
+                    : "Try changing the priority or assigning a crew."}
+                </p>
+              ) : (
+                <Link
+                  className="row-link"
+                  href={incidentDetailPath(detail.incident.id)}
+                >
+                  Open incident record →
+                </Link>
+              )}
 
               <div className="section-title">
                 Linked 311 Tickets ({detail.cases.length})

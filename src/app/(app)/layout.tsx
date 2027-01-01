@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { visibleNavItems } from "@/auth/nav";
@@ -25,7 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           >
             @netshcodes
           </a>{" "}
-          · MIT License
+          · MIT License · <Link href="/about">How it’s built</Link>
         </span>
         <span>
           Data from{" "}

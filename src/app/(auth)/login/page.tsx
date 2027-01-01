@@ -27,6 +27,13 @@ export default async function LoginPage() {
       <p className="auth-switch">
         Need an account? <Link href={AUTH_ROUTES.signup}>Create one</Link>
       </p>
+      <div className="recruiter">
+        <p>
+          Are you a recruiter? <Link href="/demo">Try demo mode →</Link>
+        </p>
+        <span>Explore sample incidents without an account.</span>
+        <Link href="/about">How it’s built</Link>
+      </div>
     </section>
   );
 }
